@@ -166,3 +166,54 @@ export async function syncEzanNotifications(
   }
   await AsyncStorage.setItem(PLAN_KEY, planKey).catch(() => {});
 }
+
+// ---------- Veri ----------
+// Diyanet vakitleri ezanvakti.emushaf.net'ten doğrudan telefondan alınır (kaynak bulut sunucularını engelliyor);
+// olmazsa sunucumuzdaki aynı uç nokta denenir. Sorgu anahtarları sunucu yollarıyla aynı kalır.
+const SOURCE = "https://ezanvakti.emushaf.net";
+type Raw = Record<string, string>;
+
+/** "ADANA" → "Adana" */
+const title = (s: string) =>
+  s
+    .toLocaleLowerCase("tr-TR")
+    .split(/(\s+|-)/)
+    .map((w) => (w.trim() && w !== "-" ? w.charAt(0).toLocaleUpperCase("tr-TR") + w.slice(1) : w))
+    .join("");
+const byName = (list: Place[]) => list.sort((a, b) => a.name.localeCompare(b.name, "tr"));
+
+const DIRECT: Record<string, { url: (id: string) => string; map: (rows: Raw[]) => unknown }> = {
+  ulkeler: { url: () => "/ulkeler", map: (rows) => byName(rows.map((r) => ({ id: String(r.UlkeID), name: title(r.UlkeAdi) }))) },
+  sehirler: { url: (id) => `/sehirler/${id}`, map: (rows) => rows.map((r) => ({ id: String(r.SehirID), name: title(r.SehirAdi) })) },
+  ilceler: { url: (id) => `/ilceler/${id}`, map: (rows) => byName(rows.map((r) => ({ id: String(r.IlceID), name: title(r.IlceAdi) }))) },
+  vakitler: {
+    url: (id) => `/vakitler/${id}`,
+    map: (rows) =>
+      rows.map((r): PrayerDay => {
+        const [d, m, y] = r.MiladiTarihKisa.split(".");
+        return { date: `${y}-${m}-${d}`, hijri: r.HicriTarihUzun, tz: Number(r.GreenwichOrtalamaZamani) || 3, imsak: r.Imsak, gunes: r.Gunes, ogle: r.Ogle, ikindi: r.Ikindi, aksam: r.Aksam, yatsi: r.Yatsi };
+      }),
+  },
+};
+
+/** `/api/ezan/...` yolundaki veriyi getirir: önce doğrudan kaynaktan, olmazsa sunucumuzdan */
+export async function loadEzan<T>(path: string, server: (path: string) => Promise<T>): Promise<T> {
+  const m = path.match(/^\/api\/ezan\/(\w+)(?:\?id=(\d{1,7}))?$/);
+  const src = m ? DIRECT[m[1]] : undefined;
+  if (m && src && (m[1] === "ulkeler" || m[2])) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 10_000);
+    try {
+      const res = await fetch(SOURCE + src.url(m[2] ?? ""), { headers: { accept: "application/json" }, signal: ctrl.signal });
+      if (res.ok) {
+        const rows = (await res.json()) as Raw[];
+        if (Array.isArray(rows) && rows.length) return src.map(rows) as T;
+      }
+    } catch {
+      // sunucumuza düş
+    } finally {
+      clearTimeout(t);
+    }
+  }
+  return server(path);
+}

@@ -13,12 +13,13 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, Card, ErrorView, Loading, Muted, Row } from "@/components/ui";
-import { useApi, useApiFetch } from "@/lib/api";
+import { useApiFetch } from "@/lib/api";
 import { showAlert } from "@/lib/dialog";
 import {
   currentAndNext,
   getEzanLocation,
   getEzanNotify,
+  loadEzan,
   localDate,
   PRAYERS,
   setEzanLocation,
@@ -171,7 +172,9 @@ function Times({
   onChangePlace: () => void;
 }) {
   const c = useColors();
-  const q = useApi<PrayerDay[]>(timesPath(loc.district.id));
+  const fetcher = useApiFetch();
+  const path = timesPath(loc.district.id);
+  const q = useQuery<PrayerDay[]>({ queryKey: [path], queryFn: () => loadEzan(path, fetcher<PrayerDay[]>), staleTime: 3_600_000 });
   const now = useNow();
   const days = q.data;
   const place =
@@ -507,7 +510,7 @@ function LocationPicker({
         : `/api/ezan/ilceler?id=${city?.id}`;
   const list = useQuery<Place[]>({
     queryKey: [path],
-    queryFn: () => fetcher<Place[]>(path),
+    queryFn: () => loadEzan(path, fetcher<Place[]>),
     staleTime: DAY,
   });
   const items = useMemo(() => {

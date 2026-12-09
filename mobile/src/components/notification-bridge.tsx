@@ -9,7 +9,7 @@ import { checkInbox, markInboxSeen, refreshInboxToken } from "@/lib/inbox";
 import { pushActive, registerPushDevice } from "@/lib/push";
 import { syncChrono } from "@/lib/chrono";
 import { LITE } from "@/lib/variant";
-import { getEzanLocation, getEzanNotify, syncEzanNotifications, timesPath, type PrayerDay } from "@/lib/ezan";
+import { getEzanLocation, getEzanNotify, loadEzan, syncEzanNotifications, timesPath, type PrayerDay } from "@/lib/ezan";
 import { getKazaStickyPref, syncKazaCard, type KazaState } from "@/lib/kaza";
 import { exactAlarmsAllowed, handleReportAction, requestExactAlarms, setupNotifications, syncSchedule, type ReportData, SCHEDULE_PATH, setDayCards } from "@/lib/notifications";
 import { fonts, useColors } from "@/lib/theme";
@@ -56,7 +56,7 @@ export function NotificationBridge() {
       const loc = await getEzanLocation();
       if (!loc || !(await getEzanNotify())) return;
       const path = timesPath(loc.district.id);
-      const days = await qc.fetchQuery({ queryKey: [path], queryFn: () => fetcher<PrayerDay[]>(path), staleTime: 3_600_000 }).catch(() => qc.getQueryData<PrayerDay[]>([path]) ?? null);
+      const days = await qc.fetchQuery({ queryKey: [path], queryFn: () => loadEzan(path, fetcher<PrayerDay[]>), staleTime: 3_600_000 }).catch(() => qc.getQueryData<PrayerDay[]>([path]) ?? null);
       await syncEzanNotifications(days, loc.district.name);
     })().catch(() => {});
   }, [fetcher, qc]);
