@@ -11,6 +11,8 @@ type Data = { discount: number; raise: number; maxDays: number; pageValue: numbe
 
 const DISCOUNTS = [25, 50, 75, 100];
 const RAISES = [25, 50, 100];
+/** Gün sayısını 5'er adımla değiştirir (5'in katına oturur): 32 → 30 / 35 */
+const stepDays = (d: number, dir: 1 | -1, max: number) => Math.min(max, Math.max(1, dir > 0 ? d - (d % 5) + 5 : d % 5 ? d - (d % 5) : d - 5));
 
 /**
  * Kefaret okumasıyla indirim: indirim cezalardan doğrudan düşülmez, üyeler hedeflerinin üstüne
@@ -19,6 +21,9 @@ const RAISES = [25, 50, 100];
 export function KefaretPanel({ groupId }: { groupId: string }) {
   const [discount, setDiscount] = useState(50);
   const [raise, setRaise] = useState(50);
+  // Gün sayısı varsayılan olarak zam oranından hesaplanır; anahtar kapatılınca yönetici belirler
+  const [autoDays, setAutoDays] = useState(true);
+  const [days, setDays] = useState(30);
   const [data, setData] = useState<Data | null>(null);
   const [loading, setLoading] = useState(true);
   const [pending, start] = useTransition();
@@ -27,15 +32,17 @@ export function KefaretPanel({ groupId }: { groupId: string }) {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const res = await fetch(`/api/m/groups/${groupId}/kefaret?discount=${discount}&raise=${raise}`).catch(() => null);
+    const res = await fetch(`/api/m/groups/${groupId}/kefaret?discount=${discount}&raise=${raise}${autoDays ? "" : `&days=${days}`}`).catch(() => null);
     if (res?.ok) setData((await res.json()) as Data);
     setLoading(false);
-  }, [groupId, discount, raise]);
+  }, [groupId, discount, raise, autoDays, days]);
 
   useEffect(() => {
     const t = setTimeout(load, 250);
     return () => clearTimeout(t);
   }, [load]);
+
+  const maxDays = data?.maxDays ?? 120;
 
   const run = (action: typeof startKefaretAction, fields: Record<string, string>) =>
     start(async () => {
@@ -72,7 +79,7 @@ export function KefaretPanel({ groupId }: { groupId: string }) {
             1. Grubun ödenmemiş cezalarında eksik kalan toplam sayfa, toplam cezaya bölünür: <b>1 TL = {data ? data.pageValue : "…"} sayfa</b>. Bu ölçü herkes için, hangi ekipte olursa olsun aynıdır.
           </p>
           <p>2. Herkesin kazanacağı indirim kendi cezasının yüzdesidir; cezası 4 kat olan 4 kat sayfa okur.</p>
-          <p>3. Ek sayfa her kişinin kendi günlük hedefine zam olarak eklenir; kaç gün süreceği buna göre çıkar.</p>
+          <p>3. Ek sayfa her kişinin kendi günlük hedefine zam olarak eklenir; kaç gün süreceği buna göre çıkar. Gün sayısını sen belirlersen toplam kefaret aynı kalır, günlük ek okuma güne bölünür (günde en az 1 sayfa ya da 15 dakika; kefareti az olan daha erken bitirir).</p>
           <p>4. Her kefaret günü indirimin bir payını kazandırır; bıraksa da o ana kadar kazandığı geçerlidir.</p>
         </div>
       )}
@@ -90,15 +97,34 @@ export function KefaretPanel({ groupId }: { groupId: string }) {
           </div>
         </div>
         <div>
-          <p className="label">Günlük hedefe zam</p>
-          <div className="flex flex-wrap gap-1.5">
-            {RAISES.map((r) => (
-              <button key={r} type="button" onClick={() => setRaise(r)} className={`h-8 rounded-lg border px-3 text-xs font-bold ${raise === r ? "border-teal-600 bg-teal-600 text-white" : "border-border"}`}>
-                %{r}
-              </button>
-            ))}
-            <input type="number" min={5} max={300} value={raise} onChange={(e) => setRaise(Math.min(300, Math.max(5, Number(e.target.value) || 5)))} className="input h-8 w-16 px-2 text-xs" aria-label="Zam oranı" />
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <p className="label mb-0">{autoDays ? "Günlük hedefe zam" : "Kaç gün sürsün"}</p>
+            <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-muted-foreground">
+              Gün sayısı otomatik
+              <input type="checkbox" role="switch" checked={autoDays} onChange={(e) => setAutoDays(e.target.checked)} className="size-4 accent-teal-600" />
+            </label>
           </div>
+          {autoDays ? (
+            <div className="flex flex-wrap gap-1.5">
+              {RAISES.map((r) => (
+                <button key={r} type="button" onClick={() => setRaise(r)} className={`h-8 rounded-lg border px-3 text-xs font-bold ${raise === r ? "border-teal-600 bg-teal-600 text-white" : "border-border"}`}>
+                  %{r}
+                </button>
+              ))}
+              <input type="number" min={5} max={300} value={raise} onChange={(e) => setRaise(Math.min(300, Math.max(5, Number(e.target.value) || 5)))} className="input h-8 w-16 px-2 text-xs" aria-label="Zam oranı" />
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5">
+              <button type="button" onClick={() => setDays(stepDays(days, -1, maxDays))} disabled={days <= 1} className="h-8 w-9 rounded-lg border border-border text-base font-bold disabled:opacity-40" aria-label="5 gün azalt">
+                −
+              </button>
+              <input type="number" min={1} max={maxDays} value={days} onChange={(e) => setDays(Math.min(maxDays, Math.max(1, Number(e.target.value) || 1)))} className="input h-8 w-16 px-2 text-center text-xs font-bold" aria-label="Gün sayısı" />
+              <button type="button" onClick={() => setDays(stepDays(days, 1, maxDays))} disabled={days >= maxDays} className="h-8 w-9 rounded-lg border border-border text-base font-bold disabled:opacity-40" aria-label="5 gün artır">
+                +
+              </button>
+              <span className="text-xs text-muted-foreground">gün</span>
+            </div>
+          )}
         </div>
       </div>
 
@@ -144,7 +170,7 @@ export function KefaretPanel({ groupId }: { groupId: string }) {
                         className="rounded-full border border-teal-600/60 px-2 py-0.5 text-[10px] font-semibold text-teal-700 hover:bg-teal-500/10 disabled:opacity-50 dark:text-teal-400"
                         disabled={pending || loading}
                         onClick={() =>
-                          confirm(`${r.name} için %${discount} indirimli kefaret okuması başlatılsın mı?`) && run(startKefaretAction, { groupId, discount: String(discount), raise: String(raise), userId: r.userId })
+                          confirm(`${r.name} için %${discount} indirimli kefaret okuması başlatılsın mı?`) && run(startKefaretAction, { groupId, discount: String(discount), raise: String(raise), days: autoDays ? "" : String(days), userId: r.userId })
                         }
                       >
                         Başlat
@@ -163,8 +189,8 @@ export function KefaretPanel({ groupId }: { groupId: string }) {
           className="btn h-10 w-full bg-teal-600 text-white hover:bg-teal-700"
           disabled={pending || loading}
           onClick={() =>
-            confirm(`${todo.length} kişiye %${discount} indirim için günlük hedefe %${raise} zamla kefaret okuması başlatılsın mı?`) &&
-            run(startKefaretAction, { groupId, discount: String(discount), raise: String(raise) })
+            confirm(`${todo.length} kişiye %${discount} indirim için ${autoDays ? `günlük hedefe %${raise} zamla` : `${days} günde`} kefaret okuması başlatılsın mı?`) &&
+            run(startKefaretAction, { groupId, discount: String(discount), raise: String(raise), days: autoDays ? "" : String(days) })
           }
         >
           <BookHeart /> {todo.length === 1 ? "Kefaret okumasını başlat" : `Hepsine başlat (${todo.length} kişi)`}

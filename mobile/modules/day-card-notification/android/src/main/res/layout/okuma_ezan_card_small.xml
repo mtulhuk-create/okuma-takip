@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ezan kartı (kapalı hâl, en çok 48dp): solda sıradaki vakit ve yer, sağda geri sayım -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+        <TextView android:id="@+id/ez_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end"
+          android:textAppearance="@android:style/TextAppearance.Material.Notification.Title" android:textStyle="bold" />
+        <TextView android:id="@+id/ez_sub" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end"
+          android:textAppearance="@android:style/TextAppearance.Material.Notification" android:textSize="12sp" />
+    </LinearLayout>
+    <Chronometer android:id="@+id/ez_count" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="8dp"
+      android:includeFontPadding="false" android:maxLines="1" android:fontFeatureSettings="tnum" android:textColor="@color/ezan_primary"
+      android:textSize="22sp" android:textStyle="bold" />
+</LinearLayout>

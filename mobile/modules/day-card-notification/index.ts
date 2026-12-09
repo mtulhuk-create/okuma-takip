@@ -48,6 +48,8 @@ type Native = {
   getPushToken?(): Promise<string>;
   dismissMessages?(groupId: string): void;
   setAppIcon?(name: string): void;
+  setEzanData?(json: string): void;
+  setEzanCard?(on: boolean): void;
 };
 const native = requireOptionalNativeModule<Native>("DayCardNotification");
 
@@ -156,5 +158,18 @@ export function setChronoNotification(on: boolean) {
 export function setNativePushActive(on: boolean) {
   try {
     native?.setPushActive?.(on);
+  } catch {}
+}
+
+/** Ezan vakitleri: bildirim panelindeki kalıcı kart ve ana ekran widget'ı bu veriden, uygulama açılmadan çizilir */
+export const ezanNativeAvailable = !!native?.setEzanData;
+export function setEzanNativeData(json: string) {
+  try {
+    native?.setEzanData?.(json);
+  } catch {}
+}
+export function setEzanNativeCard(on: boolean) {
+  try {
+    native?.setEzanCard?.(on);
   } catch {}
 }

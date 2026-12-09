@@ -6,6 +6,14 @@
     <receiver android:name="expo.modules.daycard.KazaReceiver" android:exported="false" />
     <receiver android:name="expo.modules.daycard.InboxReceiver" android:exported="false" />
     <receiver android:name="expo.modules.daycard.ChronoReceiver" android:exported="false" />
+    <receiver android:name="expo.modules.daycard.EzanReceiver" android:exported="false" />
+    <!-- Ana ekran ezan vakti widget'ı -->
+    <receiver android:name="expo.modules.daycard.EzanWidget" android:exported="true" android:label="@string/okuma_ezan_widget_label">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/okuma_ezan_widget_info" />
+    </receiver>
     <!-- Anlık bildirim: expo-notifications'ın servisi -1 önceliklidir, mesajlar buraya gelir -->
     <service android:name="expo.modules.daycard.PushService" android:exported="false">
       <intent-filter>

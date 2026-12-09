@@ -5,6 +5,7 @@ import { DayCardMini } from "@/components/day-card";
 import { MyHistorySection } from "@/components/history";
 import { DebtButton } from "@/components/pay-sheet";
 import { DueBadge } from "@/components/due-badge";
+import { EzanStrip } from "@/components/ezan";
 import { KazaDayCard } from "@/components/kaza-day-card";
 import { Avatar, Button, Card, ErrorView, H1, Loading, Muted, Row, Screen, Title } from "@/components/ui";
 import { useApi } from "@/lib/api";
@@ -32,6 +33,8 @@ export default function TodayScreen() {
           </Pressable>
         </Row>
       </Row>
+
+      <EzanStrip />
 
       {error && (
         <Row gap={6} style={{ backgroundColor: c.warning + "1f", borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 }}>

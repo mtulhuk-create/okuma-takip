@@ -59,8 +59,11 @@ async function openPenalties(groupId: string) {
   return by;
 }
 
-/** Önizleme: kim, ne kadar indirim için günde kaç ek sayfayla kaç gün okuyacak */
-export async function previewKefaret(groupId: string, discountPercent: number, raisePercent: number, onlyUserId?: string) {
+/**
+ * Önizleme: kim, ne kadar indirim için günde kaç ek sayfayla kaç gün okuyacak.
+ * fixedDays verilirse (gün sayısı elle): toplam kefaret aynı kalır, günlük ek okuma gün sayısına bölünerek bulunur.
+ */
+export async function previewKefaret(groupId: string, discountPercent: number, raisePercent: number, onlyUserId?: string, fixedDays?: number) {
   const db = getDb();
   const group = await db.group.findUniqueOrThrow({
     where: { id: groupId },
@@ -91,7 +94,13 @@ export async function previewKefaret(groupId: string, discountPercent: number, r
     const step = r.readUnit === "MINUTES" ? MINUTE_STEP : 1;
     const up = (n: number) => Math.max(step, Math.ceil(n / step) * step);
     const pages = up(discountTotal * valueOf(r.readUnit));
-    const dailyExtra = r.readUnit === "MINUTES" ? up((r.targetPages * raisePercent) / 100) : Math.max(1, Math.round((r.targetPages * raisePercent) / 100));
+    const dailyExtra = fixedDays
+      ? r.readUnit === "MINUTES"
+        ? up(pages / fixedDays)
+        : Math.max(1, Math.ceil(pages / fixedDays))
+      : r.readUnit === "MINUTES"
+        ? up((r.targetPages * raisePercent) / 100)
+        : Math.max(1, Math.round((r.targetPages * raisePercent) / 100));
     rows.push({
       userId: m.userId,
       name: shownName(m.user, group.nameDisplay),
@@ -111,8 +120,8 @@ export async function previewKefaret(groupId: string, discountPercent: number, r
   return { group, pageValue, rows };
 }
 
-export async function startKefaret(groupId: string, adminId: string, discountPercent: number, raisePercent: number, onlyUserId?: string) {
-  const { group, pageValue, rows } = await previewKefaret(groupId, discountPercent, raisePercent, onlyUserId);
+export async function startKefaret(groupId: string, adminId: string, discountPercent: number, raisePercent: number, onlyUserId?: string, fixedDays?: number) {
+  const { group, pageValue, rows } = await previewKefaret(groupId, discountPercent, raisePercent, onlyUserId, fixedDays);
   const todo = rows.filter((r) => !r.active);
   if (!todo.length) throw new Error(rows.length ? "Seçilenlerin zaten süren kefaret okuması var" : "İndirim yapılacak ödenmemiş ceza yok");
   const tooLong = todo.find((r) => r.days > MAX_DAYS);
@@ -124,7 +133,8 @@ export async function startKefaret(groupId: string, adminId: string, discountPer
       userId: r.userId,
       createdById: adminId,
       discountPercent,
-      raisePercent,
+      // Gün sayısı elle verildiyse zam kişiye göre değişir: hedefe oranı kaydedilir
+      raisePercent: fixedDays ? Math.round((r.dailyExtra / Math.max(1, r.target)) * 100) : raisePercent,
       penaltyTotal: r.penaltyTotal,
       missedPages: r.missedPages,
       discountTotal: r.discountTotal,

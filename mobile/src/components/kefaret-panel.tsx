@@ -1,6 +1,6 @@
 import { BookHeart, Info, X } from "lucide-react-native";
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Switch, Text, TextInput, View } from "react-native";
 import { useAction, useApi } from "@/lib/api";
 import { fonts, KEFARET, useColors } from "@/lib/theme";
 import { Card, Muted, Row } from "./ui";
@@ -13,6 +13,17 @@ type KData = { discount: number; raise: number; maxDays: number; pageValue: numb
 
 const DISCOUNTS = [25, 50, 75, 100];
 const RAISES = [25, 50, 100];
+/** Gün sayısını 5'er adımla değiştirir (5'in katına oturur): 32 → 30 / 35 */
+const stepDays = (d: number, dir: 1 | -1, max: number) => Math.min(max, Math.max(1, dir > 0 ? d - (d % 5) + 5 : d % 5 ? d - (d % 5) : d - 5));
+
+function StepBtn({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
+  const c = useColors();
+  return (
+    <Pressable onPress={onPress} disabled={disabled} hitSlop={4} style={{ width: 36, height: 32, borderRadius: 8, borderWidth: 1, borderColor: c.border, backgroundColor: c.card, alignItems: "center", justifyContent: "center", opacity: disabled ? 0.4 : 1 }}>
+      <Text style={{ fontFamily: fonts.bold, fontSize: 16, color: c.foreground, lineHeight: 20 }}>{label}</Text>
+    </Pressable>
+  );
+}
 
 function Pills({ values, value, onChange }: { values: number[]; value: number; onChange: (v: number) => void }) {
   const c = useColors();
@@ -33,8 +44,13 @@ export function KefaretPanel({ groupId }: { groupId: string }) {
   const action = useAction();
   const [discount, setDiscount] = useState(50);
   const [raise, setRaise] = useState(50);
+  // Gün sayısı varsayılan olarak zam oranından hesaplanır; anahtar kapatılınca yönetici belirler
+  const [autoDays, setAutoDays] = useState(true);
+  const [days, setDays] = useState(30);
+  const daysParam = autoDays ? {} : { days };
   const [how, setHow] = useState(false);
-  const { data, isFetching } = useApi<KData>(`/api/m/groups/${groupId}/kefaret?discount=${discount}&raise=${raise}`);
+  const { data, isFetching } = useApi<KData>(`/api/m/groups/${groupId}/kefaret?discount=${discount}&raise=${raise}${autoDays ? "" : `&days=${days}`}`);
+  const maxDays = data?.maxDays ?? 120;
   const todo = data?.rows.filter((r) => !r.active) ?? [];
   const active = data?.plans.filter((p) => p.status === "ACTIVE") ?? [];
   const cell = { fontFamily: fonts.regular, fontSize: 11, color: c.foreground } as const;
@@ -58,14 +74,31 @@ export function KefaretPanel({ groupId }: { groupId: string }) {
           <Text style={{ fontFamily: fonts.semibold, fontSize: 12, color: KEFARET }}>Adil hesap nasıl yapılıyor?</Text>
           <Text style={{ ...cell, lineHeight: 16 }}>1. Grubun ödenmemiş cezalarında eksik kalan toplam sayfa toplam cezaya bölünür: 1 TL = {data?.pageValue ?? "…"} sayfa. Bu ölçü hangi ekipte olursa olsun herkes için aynıdır.</Text>
           <Text style={{ ...cell, lineHeight: 16 }}>2. Herkesin indirimi kendi cezasının yüzdesidir; cezası 4 kat olan 4 kat sayfa okur.</Text>
-          <Text style={{ ...cell, lineHeight: 16 }}>3. Ek sayfa her kişinin kendi günlük hedefine zam olarak eklenir; kaç gün süreceği buna göre çıkar.</Text>
+          <Text style={{ ...cell, lineHeight: 16 }}>3. Ek sayfa her kişinin kendi günlük hedefine zam olarak eklenir; kaç gün süreceği buna göre çıkar. Gün sayısını sen belirlersen toplam kefaret aynı kalır, günlük ek okuma güne bölünür (günde en az 1 sayfa ya da 15 dakika; kefareti az olan daha erken bitirir).</Text>
           <Text style={{ ...cell, lineHeight: 16 }}>4. Her kefaret günü indirimin bir payını kazandırır; bıraksa da kazandığı geçerlidir.</Text>
         </View>
       )}
       <Muted>Cezalara indirim</Muted>
       <Pills values={DISCOUNTS} value={discount} onChange={setDiscount} />
-      <Muted>Günlük hedefe zam</Muted>
-      <Pills values={RAISES} value={raise} onChange={setRaise} />
+      <Row>
+        <Muted style={{ flex: 1 }}>{autoDays ? "Günlük hedefe zam" : "Kaç gün sürsün"}</Muted>
+        <Muted style={{ fontSize: 11 }}>Gün sayısı otomatik</Muted>
+        <Switch value={autoDays} onValueChange={setAutoDays} trackColor={{ true: KEFARET }} />
+      </Row>
+      {autoDays ? <Pills values={RAISES} value={raise} onChange={setRaise} /> : (
+        <Row gap={6}>
+          <StepBtn label="−" onPress={() => setDays(stepDays(days, -1, maxDays))} disabled={days <= 1} />
+          <TextInput
+            keyboardType="number-pad"
+            value={String(days)}
+            onChangeText={(t) => setDays(Math.min(maxDays, Math.max(1, Number(t.replace(/\D/g, "")) || 1)))}
+            accessibilityLabel="Gün sayısı"
+            style={{ width: 56, height: 32, borderWidth: 1, borderColor: c.border, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 0, textAlign: "center", fontFamily: fonts.bold, fontSize: 13, color: c.foreground, backgroundColor: c.card }}
+          />
+          <StepBtn label="+" onPress={() => setDays(stepDays(days, 1, maxDays))} disabled={days >= maxDays} />
+          <Muted>gün</Muted>
+        </Row>
+      )}
 
       {!data ? (
         <Muted>Hesaplanıyor…</Muted>
@@ -97,7 +130,7 @@ export function KefaretPanel({ groupId }: { groupId: string }) {
                     onPress={() =>
                       showAlert("Kişiye özel kefaret", `${r.name} için %${discount} indirimli kefaret okuması başlatılsın mı?`, [
                         { text: "Vazgeç", style: "cancel" },
-                        { text: "Başlat", onPress: () => action.mutate({ name: "startKefaret", body: { groupId, discount, raise, userId: r.userId } }) },
+                        { text: "Başlat", onPress: () => action.mutate({ name: "startKefaret", body: { groupId, discount, raise, ...daysParam, userId: r.userId } }) },
                       ])
                     }
                     style={({ pressed }) => ({ alignSelf: "flex-start", marginTop: 3, borderWidth: 1, borderColor: KEFARET, borderRadius: 99, paddingHorizontal: 8, paddingVertical: 1, opacity: pressed ? 0.6 : 1 })}
@@ -121,9 +154,9 @@ export function KefaretPanel({ groupId }: { groupId: string }) {
         <Pressable
           disabled={action.isPending}
           onPress={() =>
-            showAlert("Kefaret okuması", `${todo.length} kişiye %${discount} indirim için günlük hedefe %${raise} zamla kefaret okuması başlatılsın mı?`, [
+            showAlert("Kefaret okuması", `${todo.length} kişiye %${discount} indirim için ${autoDays ? `günlük hedefe %${raise} zamla` : `${days} günde`} kefaret okuması başlatılsın mı?`, [
               { text: "Vazgeç", style: "cancel" },
-              { text: "Başlat", onPress: () => action.mutate({ name: "startKefaret", body: { groupId, discount, raise } }) },
+              { text: "Başlat", onPress: () => action.mutate({ name: "startKefaret", body: { groupId, discount, raise, ...daysParam } }) },
             ])
           }
           style={({ pressed }) => ({ height: 42, borderRadius: 10, backgroundColor: KEFARET, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, opacity: pressed || action.isPending ? 0.8 : 1 })}

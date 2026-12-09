@@ -1,7 +1,8 @@
 // Ezan vakitleri ekranı: yer seçimi, sıradaki vakit + geri sayım, günün vakitleri, 7 günlük liste, ezan bildirimi
 import { useQuery } from "@tanstack/react-query";
-import { Bell, ChevronRight, MapPin, Search, X } from "lucide-react-native";
-import { useEffect, useMemo, useState } from "react";
+import { Bell, ChevronRight, Clock, MapPin, Search, X } from "lucide-react-native";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   FlatList,
   Modal,
@@ -13,12 +14,17 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, Card, ErrorView, Loading, Muted, Row } from "@/components/ui";
-import { useApi, useApiFetch } from "@/lib/api";
+import { useApiFetch } from "@/lib/api";
+import { ezanNativeAvailable } from "../../modules/day-card-notification";
 import { showAlert } from "@/lib/dialog";
 import {
   currentAndNext,
   getEzanLocation,
+  getEzanCard,
   getEzanNotify,
+  setEzanCard,
+  syncEzanNative,
+  loadEzan,
   localDate,
   PRAYERS,
   setEzanLocation,
@@ -100,6 +106,39 @@ function dayLabel(date: string, today: string) {
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()].slice(0, 3)} ${WEEKDAYS[d.getUTCDay()].slice(0, 3)}`;
 }
 
+/** Bugün sekmesindeki ince şerit: yer · sıradaki vakit · geri sayım (yer seçilmediyse görünmez) */
+export function EzanStrip() {
+  const [loc, setLoc] = useState<EzanLocation | null>(null);
+  // Namaz sekmesinde yer değişince geri dönüldüğünde güncellensin
+  useFocusEffect(
+    useCallback(() => {
+      getEzanLocation().then(setLoc);
+    }, []),
+  );
+  return loc ? <StripBody loc={loc} /> : null;
+}
+
+function StripBody({ loc }: { loc: EzanLocation }) {
+  const c = useColors();
+  const router = useRouter();
+  const fetcher = useApiFetch();
+  const path = timesPath(loc.district.id);
+  const q = useQuery<PrayerDay[]>({ queryKey: [path], queryFn: () => loadEzan(path, fetcher<PrayerDay[]>), staleTime: 3_600_000 });
+  const now = useNow();
+  if (!q.data) return null;
+  const { next } = currentAndNext(q.data, now);
+  if (!next) return null;
+  return (
+    <Pressable onPress={() => router.push("/kaza?view=vakit")} style={{ flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: EZAN + "14", borderWidth: 1, borderColor: EZAN + "33" }}>
+      <Clock size={15} color={EZAN} />
+      <Text style={{ flex: 1, fontFamily: fonts.medium, fontSize: 13, color: c.foreground }} numberOfLines={1}>
+        {loc.district.name} · {next.label} {next.day[next.key]}
+      </Text>
+      <Text style={{ fontFamily: fonts.semibold, fontSize: 13, color: EZAN, fontVariant: ["tabular-nums"] }}>{countdown(next.t - now)} kaldı</Text>
+    </Pressable>
+  );
+}
+
 export function EzanView() {
   const [loc, setLoc] = useEzanLocation();
   const [picking, setPicking] = useState(false);
@@ -171,7 +210,9 @@ function Times({
   onChangePlace: () => void;
 }) {
   const c = useColors();
-  const q = useApi<PrayerDay[]>(timesPath(loc.district.id));
+  const fetcher = useApiFetch();
+  const path = timesPath(loc.district.id);
+  const q = useQuery<PrayerDay[]>({ queryKey: [path], queryFn: () => loadEzan(path, fetcher<PrayerDay[]>), staleTime: 3_600_000 });
   const now = useNow();
   const days = q.data;
   const place =
@@ -181,7 +222,9 @@ function Times({
 
   // Ezan bildirimi planı vakitler gelince güncellenir
   useEffect(() => {
-    if (days) syncEzanNotifications(days, loc.district.name).catch(() => {});
+    if (!days) return;
+    syncEzanNotifications(days, loc.district.name).catch(() => {});
+    syncEzanNative(days, loc.district.name).catch(() => {});
   }, [days, loc.district.name]);
 
   const header = (
@@ -353,6 +396,7 @@ function Times({
       </Row>
 
       <NotifyToggle days={days} place={loc.district.name} />
+      {ezanNativeAvailable && <CardToggle />}
 
       {/* 7 günlük liste */}
       <Card style={{ paddingHorizontal: 10, gap: 0 }}>
@@ -426,6 +470,36 @@ function Times({
         Kaynak: Diyanet İşleri Başkanlığı
       </Muted>
     </>
+  );
+}
+
+/** Bildirim panelinde duran ezan kartı (varsayılan kapalı) + widget hatırlatması */
+function CardToggle() {
+  const c = useColors();
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    getEzanCard().then(setOn);
+  }, []);
+  const toggle = async (v: boolean) => {
+    if (v) {
+      const perm = await Notifications.requestPermissionsAsync().catch(() => null);
+      if (perm && !perm.granted) return showAlert("Bildirim izni gerekli", "Kalıcı kart için telefon ayarlarından bildirimlere izin ver.");
+    }
+    setOn(v);
+    await setEzanCard(v);
+  };
+  return (
+    <Card>
+      <Row gap={10}>
+        <Clock size={18} color={EZAN} />
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontFamily: fonts.semibold, fontSize: 14, color: c.foreground }}>Bildirim panelinde ezan kartı</Text>
+          <Muted style={{ fontSize: 12 }}>Sıradaki vakit ve geri sayım panelde sürekli durur</Muted>
+        </View>
+        <Switch value={!!on} disabled={on === null} onValueChange={toggle} trackColor={{ true: EZAN }} />
+      </Row>
+      <Muted style={{ fontSize: 11 }}>{"İpucu: ana ekrana uzun basıp Widget'lar › Okuma Takip › “Ezan vakitleri”ni de ekleyebilirsin."}</Muted>
+    </Card>
   );
 }
 
@@ -507,7 +581,7 @@ function LocationPicker({
         : `/api/ezan/ilceler?id=${city?.id}`;
   const list = useQuery<Place[]>({
     queryKey: [path],
-    queryFn: () => fetcher<Place[]>(path),
+    queryFn: () => loadEzan(path, fetcher<Place[]>),
     staleTime: DAY,
   });
   const items = useMemo(() => {
