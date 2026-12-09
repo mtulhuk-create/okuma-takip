@@ -13,15 +13,25 @@ type KData = { discount: number; raise: number; maxDays: number; pageValue: numb
 
 const DISCOUNTS = [25, 50, 75, 100];
 const RAISES = [25, 50, 100];
-const DAYS = [15, 30, 60, 90];
+/** Gün sayısını 5'er adımla değiştirir (5'in katına oturur): 32 → 30 / 35 */
+const stepDays = (d: number, dir: 1 | -1, max: number) => Math.min(max, Math.max(1, dir > 0 ? d - (d % 5) + 5 : d % 5 ? d - (d % 5) : d - 5));
 
-function Pills({ values, value, onChange, suffix }: { values: number[]; value: number; onChange: (v: number) => void; suffix?: string }) {
+function StepBtn({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
+  const c = useColors();
+  return (
+    <Pressable onPress={onPress} disabled={disabled} hitSlop={4} style={{ width: 36, height: 32, borderRadius: 8, borderWidth: 1, borderColor: c.border, backgroundColor: c.card, alignItems: "center", justifyContent: "center", opacity: disabled ? 0.4 : 1 }}>
+      <Text style={{ fontFamily: fonts.bold, fontSize: 16, color: c.foreground, lineHeight: 20 }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function Pills({ values, value, onChange }: { values: number[]; value: number; onChange: (v: number) => void }) {
   const c = useColors();
   return (
     <Row gap={6} style={{ flexWrap: "wrap" }}>
       {values.map((v) => (
         <Pressable key={v} onPress={() => onChange(v)} style={{ paddingHorizontal: 12, height: 32, justifyContent: "center", borderRadius: 8, borderWidth: 1, borderColor: value === v ? KEFARET : c.border, backgroundColor: value === v ? KEFARET : c.card }}>
-          <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: value === v ? "#fff" : c.foreground }}>{suffix ? `${v} ${suffix}` : `%${v}`}</Text>
+          <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: value === v ? "#fff" : c.foreground }}>%{v}</Text>
         </Pressable>
       ))}
     </Row>
@@ -40,6 +50,7 @@ export function KefaretPanel({ groupId }: { groupId: string }) {
   const daysParam = autoDays ? {} : { days };
   const [how, setHow] = useState(false);
   const { data, isFetching } = useApi<KData>(`/api/m/groups/${groupId}/kefaret?discount=${discount}&raise=${raise}${autoDays ? "" : `&days=${days}`}`);
+  const maxDays = data?.maxDays ?? 120;
   const todo = data?.rows.filter((r) => !r.active) ?? [];
   const active = data?.plans.filter((p) => p.status === "ACTIVE") ?? [];
   const cell = { fontFamily: fonts.regular, fontSize: 11, color: c.foreground } as const;
@@ -75,15 +86,17 @@ export function KefaretPanel({ groupId }: { groupId: string }) {
         <Switch value={autoDays} onValueChange={setAutoDays} trackColor={{ true: KEFARET }} />
       </Row>
       {autoDays ? <Pills values={RAISES} value={raise} onChange={setRaise} /> : (
-        <Row gap={6} style={{ flexWrap: "wrap" }}>
-          <Pills values={DAYS} value={days} onChange={setDays} suffix="gün" />
+        <Row gap={6}>
+          <StepBtn label="−" onPress={() => setDays(stepDays(days, -1, maxDays))} disabled={days <= 1} />
           <TextInput
             keyboardType="number-pad"
             value={String(days)}
-            onChangeText={(t) => setDays(Math.min(data?.maxDays ?? 120, Math.max(1, Number(t.replace(/\D/g, "")) || 1)))}
+            onChangeText={(t) => setDays(Math.min(maxDays, Math.max(1, Number(t.replace(/\D/g, "")) || 1)))}
             accessibilityLabel="Gün sayısı"
-            style={{ width: 56, height: 32, borderWidth: 1, borderColor: c.border, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 0, fontFamily: fonts.semibold, fontSize: 12, color: c.foreground, backgroundColor: c.card }}
+            style={{ width: 56, height: 32, borderWidth: 1, borderColor: c.border, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 0, textAlign: "center", fontFamily: fonts.bold, fontSize: 13, color: c.foreground, backgroundColor: c.card }}
           />
+          <StepBtn label="+" onPress={() => setDays(stepDays(days, 1, maxDays))} disabled={days >= maxDays} />
+          <Muted>gün</Muted>
         </Row>
       )}
 

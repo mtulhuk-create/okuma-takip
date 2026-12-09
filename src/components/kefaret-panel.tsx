@@ -11,7 +11,8 @@ type Data = { discount: number; raise: number; maxDays: number; pageValue: numbe
 
 const DISCOUNTS = [25, 50, 75, 100];
 const RAISES = [25, 50, 100];
-const DAYS = [15, 30, 60, 90];
+/** Gün sayısını 5'er adımla değiştirir (5'in katına oturur): 32 → 30 / 35 */
+const stepDays = (d: number, dir: 1 | -1, max: number) => Math.min(max, Math.max(1, dir > 0 ? d - (d % 5) + 5 : d % 5 ? d - (d % 5) : d - 5));
 
 /**
  * Kefaret okumasıyla indirim: indirim cezalardan doğrudan düşülmez, üyeler hedeflerinin üstüne
@@ -40,6 +41,8 @@ export function KefaretPanel({ groupId }: { groupId: string }) {
     const t = setTimeout(load, 250);
     return () => clearTimeout(t);
   }, [load]);
+
+  const maxDays = data?.maxDays ?? 120;
 
   const run = (action: typeof startKefaretAction, fields: Record<string, string>) =>
     start(async () => {
@@ -111,13 +114,15 @@ export function KefaretPanel({ groupId }: { groupId: string }) {
               <input type="number" min={5} max={300} value={raise} onChange={(e) => setRaise(Math.min(300, Math.max(5, Number(e.target.value) || 5)))} className="input h-8 w-16 px-2 text-xs" aria-label="Zam oranı" />
             </div>
           ) : (
-            <div className="flex flex-wrap gap-1.5">
-              {DAYS.map((d) => (
-                <button key={d} type="button" onClick={() => setDays(d)} className={`h-8 rounded-lg border px-3 text-xs font-bold ${days === d ? "border-teal-600 bg-teal-600 text-white" : "border-border"}`}>
-                  {d} gün
-                </button>
-              ))}
-              <input type="number" min={1} max={data?.maxDays ?? 120} value={days} onChange={(e) => setDays(Math.min(data?.maxDays ?? 120, Math.max(1, Number(e.target.value) || 1)))} className="input h-8 w-16 px-2 text-xs" aria-label="Gün sayısı" />
+            <div className="flex items-center gap-1.5">
+              <button type="button" onClick={() => setDays(stepDays(days, -1, maxDays))} disabled={days <= 1} className="h-8 w-9 rounded-lg border border-border text-base font-bold disabled:opacity-40" aria-label="5 gün azalt">
+                −
+              </button>
+              <input type="number" min={1} max={maxDays} value={days} onChange={(e) => setDays(Math.min(maxDays, Math.max(1, Number(e.target.value) || 1)))} className="input h-8 w-16 px-2 text-center text-xs font-bold" aria-label="Gün sayısı" />
+              <button type="button" onClick={() => setDays(stepDays(days, 1, maxDays))} disabled={days >= maxDays} className="h-8 w-9 rounded-lg border border-border text-base font-bold disabled:opacity-40" aria-label="5 gün artır">
+                +
+              </button>
+              <span className="text-xs text-muted-foreground">gün</span>
             </div>
           )}
         </div>
