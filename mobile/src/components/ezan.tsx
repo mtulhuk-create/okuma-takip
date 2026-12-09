@@ -1,7 +1,8 @@
 // Ezan vakitleri ekranı: yer seçimi, sıradaki vakit + geri sayım, günün vakitleri, 7 günlük liste, ezan bildirimi
 import { useQuery } from "@tanstack/react-query";
-import { Bell, ChevronRight, MapPin, Search, X } from "lucide-react-native";
-import { useEffect, useMemo, useState } from "react";
+import { Bell, ChevronRight, Clock, MapPin, Search, X } from "lucide-react-native";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   FlatList,
   Modal,
@@ -99,6 +100,39 @@ function dayLabel(date: string, today: string) {
   if (diff === 0) return "Bugün";
   if (diff === 1) return "Yarın";
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()].slice(0, 3)} ${WEEKDAYS[d.getUTCDay()].slice(0, 3)}`;
+}
+
+/** Bugün sekmesindeki ince şerit: yer · sıradaki vakit · geri sayım (yer seçilmediyse görünmez) */
+export function EzanStrip() {
+  const [loc, setLoc] = useState<EzanLocation | null>(null);
+  // Namaz sekmesinde yer değişince geri dönüldüğünde güncellensin
+  useFocusEffect(
+    useCallback(() => {
+      getEzanLocation().then(setLoc);
+    }, []),
+  );
+  return loc ? <StripBody loc={loc} /> : null;
+}
+
+function StripBody({ loc }: { loc: EzanLocation }) {
+  const c = useColors();
+  const router = useRouter();
+  const fetcher = useApiFetch();
+  const path = timesPath(loc.district.id);
+  const q = useQuery<PrayerDay[]>({ queryKey: [path], queryFn: () => loadEzan(path, fetcher<PrayerDay[]>), staleTime: 3_600_000 });
+  const now = useNow();
+  if (!q.data) return null;
+  const { next } = currentAndNext(q.data, now);
+  if (!next) return null;
+  return (
+    <Pressable onPress={() => router.push("/kaza?view=vakit")} style={{ flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: EZAN + "14", borderWidth: 1, borderColor: EZAN + "33" }}>
+      <Clock size={15} color={EZAN} />
+      <Text style={{ flex: 1, fontFamily: fonts.medium, fontSize: 13, color: c.foreground }} numberOfLines={1}>
+        {loc.district.name} · {next.label} {next.day[next.key]}
+      </Text>
+      <Text style={{ fontFamily: fonts.semibold, fontSize: 13, color: EZAN, fontVariant: ["tabular-nums"] }}>{countdown(next.t - now)} kaldı</Text>
+    </Pressable>
+  );
 }
 
 export function EzanView() {
