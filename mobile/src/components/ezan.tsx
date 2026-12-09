@@ -15,11 +15,15 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, Card, ErrorView, Loading, Muted, Row } from "@/components/ui";
 import { useApiFetch } from "@/lib/api";
+import { ezanNativeAvailable } from "../../modules/day-card-notification";
 import { showAlert } from "@/lib/dialog";
 import {
   currentAndNext,
   getEzanLocation,
+  getEzanCard,
   getEzanNotify,
+  setEzanCard,
+  syncEzanNative,
   loadEzan,
   localDate,
   PRAYERS,
@@ -218,7 +222,9 @@ function Times({
 
   // Ezan bildirimi planı vakitler gelince güncellenir
   useEffect(() => {
-    if (days) syncEzanNotifications(days, loc.district.name).catch(() => {});
+    if (!days) return;
+    syncEzanNotifications(days, loc.district.name).catch(() => {});
+    syncEzanNative(days, loc.district.name).catch(() => {});
   }, [days, loc.district.name]);
 
   const header = (
@@ -390,6 +396,7 @@ function Times({
       </Row>
 
       <NotifyToggle days={days} place={loc.district.name} />
+      {ezanNativeAvailable && <CardToggle />}
 
       {/* 7 günlük liste */}
       <Card style={{ paddingHorizontal: 10, gap: 0 }}>
@@ -463,6 +470,36 @@ function Times({
         Kaynak: Diyanet İşleri Başkanlığı
       </Muted>
     </>
+  );
+}
+
+/** Bildirim panelinde duran ezan kartı (varsayılan kapalı) + widget hatırlatması */
+function CardToggle() {
+  const c = useColors();
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    getEzanCard().then(setOn);
+  }, []);
+  const toggle = async (v: boolean) => {
+    if (v) {
+      const perm = await Notifications.requestPermissionsAsync().catch(() => null);
+      if (perm && !perm.granted) return showAlert("Bildirim izni gerekli", "Kalıcı kart için telefon ayarlarından bildirimlere izin ver.");
+    }
+    setOn(v);
+    await setEzanCard(v);
+  };
+  return (
+    <Card>
+      <Row gap={10}>
+        <Clock size={18} color={EZAN} />
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontFamily: fonts.semibold, fontSize: 14, color: c.foreground }}>Bildirim panelinde ezan kartı</Text>
+          <Muted style={{ fontSize: 12 }}>Sıradaki vakit ve geri sayım panelde sürekli durur</Muted>
+        </View>
+        <Switch value={!!on} disabled={on === null} onValueChange={toggle} trackColor={{ true: EZAN }} />
+      </Row>
+      <Muted style={{ fontSize: 11 }}>{"İpucu: ana ekrana uzun basıp Widget'lar › Okuma Takip › “Ezan vakitleri”ni de ekleyebilirsin."}</Muted>
+    </Card>
   );
 }
 

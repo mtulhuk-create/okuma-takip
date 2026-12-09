@@ -3,6 +3,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
+import { setEzanNativeCard, setEzanNativeData } from "../../modules/day-card-notification";
 
 export type Place = { id: string; name: string };
 export type PrayerKey =
@@ -216,4 +217,27 @@ export async function loadEzan<T>(path: string, server: (path: string) => Promis
     }
   }
   return server(path);
+}
+
+// ---------- Kalıcı kart ve widget (Android) ----------
+const CARD_KEY = "ezan-card";
+const NATIVE_KEY = "ezan-native";
+
+/** Kart ve widget'ın vakit verisi (aynıysa tekrar gönderilmez) */
+export async function syncEzanNative(days: PrayerDay[] | null, place: string | null) {
+  if (!days || !place) return;
+  const today = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const json = JSON.stringify({ place, days: days.filter((d) => d.date >= today) });
+  if ((await AsyncStorage.getItem(NATIVE_KEY).catch(() => null)) === json) return;
+  setEzanNativeData(json);
+  await AsyncStorage.setItem(NATIVE_KEY, json).catch(() => {});
+}
+
+export async function getEzanCard() {
+  return (await AsyncStorage.getItem(CARD_KEY).catch(() => null)) === "1";
+}
+
+export async function setEzanCard(on: boolean) {
+  await AsyncStorage.setItem(CARD_KEY, on ? "1" : "0").catch(() => {});
+  setEzanNativeCard(on);
 }

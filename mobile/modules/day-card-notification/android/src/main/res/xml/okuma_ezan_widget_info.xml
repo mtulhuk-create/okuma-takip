@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ezan vakti widget'ı (4x2, boyutu değiştirilebilir). Vakit girince uygulamanın alarmı tazeler; saatlik yenileme yedektir -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+  android:minWidth="250dp" android:minHeight="110dp" android:minResizeWidth="180dp" android:minResizeHeight="90dp"
+  android:targetCellWidth="4" android:targetCellHeight="2" android:resizeMode="horizontal|vertical"
+  android:updatePeriodMillis="3600000" android:widgetCategory="home_screen"
+  android:initialLayout="@layout/okuma_ezan_widget" android:previewLayout="@layout/okuma_ezan_widget"
+  android:description="@string/okuma_ezan_widget_desc" />

@@ -90,6 +90,15 @@ class DayCardNotificationModule : Module() {
       ChronoCard.hide(context)
     }
 
+    // Ezan vakitleri: kart ve widget bu kayıttan çizilir
+    Function("setEzanData") { json: String ->
+      EzanCard.setData(context, json)
+    }
+
+    Function("setEzanCard") { on: Boolean ->
+      EzanCard.setCardEnabled(context, on)
+    }
+
     Function("hideKaza") {
       KazaCard.hide(context)
     }

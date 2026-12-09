@@ -82,6 +82,7 @@ class DayCardBootReceiver : BroadcastReceiver() {
       DayCardScheduler.arm(context, showOpen = true)
       runCatching { InboxPoller.arm(context) }
       runCatching { ChronoCard.render(context) }
+      runCatching { EzanCard.refresh(context) }
     }
   }
 }

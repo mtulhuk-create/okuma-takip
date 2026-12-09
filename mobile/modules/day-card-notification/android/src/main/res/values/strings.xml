@@ -1,0 +1,4 @@
+<resources>
+  <string name="okuma_ezan_widget_label">Ezan vakitleri</string>
+  <string name="okuma_ezan_widget_desc">Sıradaki ezan vakti, geri sayım ve günün vakitleri</string>
+</resources>

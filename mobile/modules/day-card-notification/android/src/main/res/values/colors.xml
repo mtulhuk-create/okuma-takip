@@ -39,4 +39,6 @@
   <color name="kaza_primary">#4F46E5</color>
   <!-- Kronometre kartı (uygulamanın ana rengi) -->
   <color name="chrono_primary">#9B2C2C</color>
+  <!-- Ezan vakti kartı -->
+  <color name="ezan_primary">#0F766E</color>
 </resources>
