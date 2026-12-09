@@ -93,7 +93,7 @@ object KazaCard {
     val icon = context.resources.getIdentifier("notification_icon", "drawable", context.packageName).takeIf { it != 0 } ?: android.R.drawable.ic_dialog_info
     val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
       action = Intent.ACTION_VIEW
-      data = Uri.parse("okumatakip://kaza")
+      data = Uri.parse("okumatakip://kaza?view=kaza")
       flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
     }
     val builder = NotificationCompat.Builder(context, CHANNEL)

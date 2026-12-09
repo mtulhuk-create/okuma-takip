@@ -9,6 +9,7 @@ import { checkInbox, markInboxSeen, refreshInboxToken } from "@/lib/inbox";
 import { pushActive, registerPushDevice } from "@/lib/push";
 import { syncChrono } from "@/lib/chrono";
 import { LITE } from "@/lib/variant";
+import { getEzanLocation, getEzanNotify, syncEzanNotifications, timesPath, type PrayerDay } from "@/lib/ezan";
 import { getKazaStickyPref, syncKazaCard, type KazaState } from "@/lib/kaza";
 import { exactAlarmsAllowed, handleReportAction, requestExactAlarms, setupNotifications, syncSchedule, type ReportData, SCHEDULE_PATH, setDayCards } from "@/lib/notifications";
 import { fonts, useColors } from "@/lib/theme";
@@ -47,6 +48,17 @@ export function NotificationBridge() {
     getKazaStickyPref()
       .then(async (on) => (on ? syncKazaCard(await qc.fetchQuery({ queryKey: ["/api/m/kaza"], queryFn: () => fetcher<KazaState>("/api/m/kaza"), staleTime: 15_000 })) : undefined))
       .catch(() => {});
+  }, [fetcher, qc]);
+
+  // Ezan bildirimi açıksa önümüzdeki günlerin vakitleri uygulama her açılışta yeniden kurulur
+  useEffect(() => {
+    (async () => {
+      const loc = await getEzanLocation();
+      if (!loc || !(await getEzanNotify())) return;
+      const path = timesPath(loc.district.id);
+      const days = await qc.fetchQuery({ queryKey: [path], queryFn: () => fetcher<PrayerDay[]>(path), staleTime: 3_600_000 }).catch(() => qc.getQueryData<PrayerDay[]>([path]) ?? null);
+      await syncEzanNotifications(days, loc.district.name);
+    })().catch(() => {});
   }, [fetcher, qc]);
 
   // Okuma günleri/raporlar değiştikçe (me verisi tazelenince) planı güncelle
