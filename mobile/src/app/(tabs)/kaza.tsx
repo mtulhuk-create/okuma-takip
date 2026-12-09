@@ -1,7 +1,11 @@
-import { Bell, Calculator, Check, ChevronRight, Flame, MoonStar, Target, X } from "lucide-react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useQueryClient } from "@tanstack/react-query";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { Bell, Calculator, Clock, Check, ChevronRight, Flame, MoonStar, Target, X } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { Modal, Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { EZAN, EzanView } from "@/components/ezan";
 import { fmt, PrayerGrid, StatsTable, UndoBar, useKaza } from "@/components/kaza";
 import { Button, Card, ErrorView, H1, Input, Label, Loading, Muted, Row, Screen, Segmented } from "@/components/ui";
 import { toast } from "@/lib/api";
@@ -24,8 +28,67 @@ function Section({ title, right }: { title: string; right?: React.ReactNode }) {
   );
 }
 
-export default function KazaScreen() {
-  const { data, isLoading, error, refetch, isRefetching, op } = useKaza();
+type Mode = "vakit" | "kaza";
+const MODE_KEY = "namaz-mode";
+
+/** Namaz sekmesi: üstte Vakitler | Kaza seçimi (son seçim hatırlanır, varsayılan Vakitler) */
+export default function NamazScreen() {
+  const c = useColors();
+  const qc = useQueryClient();
+  const router = useRouter();
+  const { view } = useLocalSearchParams<{ view?: string }>();
+  const [saved, setSaved] = useState<Mode | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  useEffect(() => {
+    AsyncStorage.getItem(MODE_KEY)
+      .then((m) => setSaved(m === "kaza" ? "kaza" : "vakit"))
+      .catch(() => setSaved("vakit"));
+  }, []);
+  // Kaza kartından/bildiriminden gelince (?view=kaza) doğrudan Kaza açılır
+  const mode: Mode | null = view === "kaza" || view === "vakit" ? view : saved;
+  const setMode = (m: Mode) => {
+    setSaved(m);
+    if (view) router.setParams({ view: undefined });
+    AsyncStorage.setItem(MODE_KEY, m).catch(() => {});
+  };
+  const refresh = async () => {
+    setRefreshing(true);
+    await qc.invalidateQueries({ predicate: (q) => typeof q.queryKey[0] === "string" && q.queryKey[0].startsWith(mode === "kaza" ? "/api/m/kaza" : "/api/ezan/vakitler") }).catch(() => {});
+    setRefreshing(false);
+  };
+
+  return (
+    <Screen refreshing={refreshing} onRefresh={refresh}>
+      <Row gap={12}>
+        <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: mode === "kaza" ? KAZA : EZAN, alignItems: "center", justifyContent: "center" }}>
+          {mode === "kaza" ? <MoonStar size={22} color="#fff" /> : <Clock size={22} color="#fff" />}
+        </View>
+        <View style={{ flex: 1 }}>
+          <H1>Namaz</H1>
+          <Muted>{mode === "kaza" ? "Geçmiş namazlarını vakit vakit takip et" : "Diyanet ezan vakitleri"}</Muted>
+        </View>
+      </Row>
+      <View style={{ flexDirection: "row", backgroundColor: c.muted, borderRadius: 10, padding: 3 }}>
+        {MODES.map(([m, label]) => {
+          const active = mode === m;
+          return (
+            <Pressable key={m} onPress={() => setMode(m)} style={{ flex: 1, alignItems: "center", paddingVertical: 8, borderRadius: 8, backgroundColor: active ? c.card : "transparent" }}>
+              <Text style={{ fontFamily: active ? fonts.semibold : fonts.medium, fontSize: 13, color: active ? c.foreground : c.mutedForeground }}>{label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      {mode === "vakit" ? <EzanView /> : mode === "kaza" ? <KazaBody /> : null}
+    </Screen>
+  );
+}
+const MODES: [Mode, string][] = [
+  ["vakit", "Vakitler"],
+  ["kaza", "Kaza"],
+];
+
+function KazaBody() {
+  const { data, isLoading, error, refetch, op } = useKaza();
   const [calc, setCalc] = useState(false);
 
   if (isLoading) return <Loading />;
@@ -41,37 +104,23 @@ export default function KazaScreen() {
       },
     );
 
-  return (
-    <Screen refreshing={isRefetching} onRefresh={refetch}>
-      <Row gap={12}>
-        <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: KAZA, alignItems: "center", justifyContent: "center" }}>
-          <MoonStar size={22} color="#fff" />
-        </View>
-        <View style={{ flex: 1 }}>
-          <H1>Namaz Kaza</H1>
-          <Muted>Geçmiş namazlarını vakit vakit takip et</Muted>
-        </View>
-      </Row>
+  return !data.enabled ? (
+    <Intro onEnable={() => op.mutate({ op: "enable", on: true })} pending={op.isPending} />
+  ) : (
+    <>
+      <Summary s={data} onCalc={() => setCalc(true)} />
 
-      {!data.enabled ? (
-        <Intro onEnable={() => op.mutate({ op: "enable", on: true })} pending={op.isPending} />
-      ) : (
-        <>
-          <Summary s={data} onCalc={() => setCalc(true)} />
+      <Section title="Vakitler" right={<Muted style={{ fontSize: 11 }}>− kıldım · + kaçırdım</Muted>} />
+      <PrayerGrid s={data} op={op} />
+      <UndoBar op={op} />
 
-          <Section title="Vakitler" right={<Muted style={{ fontSize: 11 }}>− kıldım · + kaçırdım</Muted>} />
-          <PrayerGrid s={data} op={op} />
-          <UndoBar op={op} />
+      <Section title="Kılınan kaza" />
+      <StatsTable s={data} compact />
 
-          <Section title="Kılınan kaza" />
-          <StatsTable s={data} compact />
-
-          <Section title="Ayarlar" />
-          <Settings s={data} onGoal={(goal) => op.mutate({ op: "goal", goal })} onCalc={() => setCalc(true)} onDisable={() => op.mutate({ op: "enable", on: false })} />
-          <CalcSheet open={calc} s={data} onClose={() => setCalc(false)} onApply={apply} />
-        </>
-      )}
-    </Screen>
+      <Section title="Ayarlar" />
+      <Settings s={data} onGoal={(goal) => op.mutate({ op: "goal", goal })} onCalc={() => setCalc(true)} onDisable={() => op.mutate({ op: "enable", on: false })} />
+      <CalcSheet open={calc} s={data} onClose={() => setCalc(false)} onApply={apply} />
+    </>
   );
 }
 

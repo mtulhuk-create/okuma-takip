@@ -1,0 +1,168 @@
+// Ezan vakitleri (Diyanet): seçilen ilçenin vakitleri, sıradaki vakit ve isteğe bağlı ezan bildirimi.
+// Vakitler sunucudan (önbellekli) gelir; uygulamanın kalıcı önbelleği sayesinde internetsiz açılışta da görünür.
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as Notifications from "expo-notifications";
+import { Platform } from "react-native";
+
+export type Place = { id: string; name: string };
+export type PrayerKey =
+  | "imsak"
+  | "gunes"
+  | "ogle"
+  | "ikindi"
+  | "aksam"
+  | "yatsi";
+export type PrayerDay = { date: string; hijri: string; tz: number } & Record<
+  PrayerKey,
+  string
+>;
+/** Seçilen yer: ülke, il, ilçe */
+export type EzanLocation = { country: Place; city: Place; district: Place };
+
+export const PRAYERS: { key: PrayerKey; label: string }[] = [
+  { key: "imsak", label: "İmsak" },
+  { key: "gunes", label: "Güneş" },
+  { key: "ogle", label: "Öğle" },
+  { key: "ikindi", label: "İkindi" },
+  { key: "aksam", label: "Akşam" },
+  { key: "yatsi", label: "Yatsı" },
+];
+/** Ezan okunan vakitler (Güneş'te ezan yok) */
+const EZAN_KEYS: PrayerKey[] = ["imsak", "ogle", "ikindi", "aksam", "yatsi"];
+const EZAN_NAME: Record<PrayerKey, string> = {
+  imsak: "Sabah",
+  gunes: "Güneş",
+  ogle: "Öğle",
+  ikindi: "İkindi",
+  aksam: "Akşam",
+  yatsi: "Yatsı",
+};
+
+export const TURKIYE: Place = { id: "2", name: "Türkiye" };
+export const timesPath = (districtId: string) =>
+  `/api/ezan/vakitler?id=${districtId}`;
+
+/** Vaktin gerçek anı (ms): yerin saat farkıyla; telefonun saat dilimi farklı olsa da doğru */
+export function timeOf(day: PrayerDay, key: PrayerKey) {
+  const [y, m, d] = day.date.split("-").map(Number);
+  const [h, mi] = day[key].split(":").map(Number);
+  return Date.UTC(y, m - 1, d, h, mi) - day.tz * 3_600_000;
+}
+
+/** Yerin bugünkü tarihi (YYYY-MM-DD) */
+export function localDate(now: number, tz: number) {
+  return new Date(now + tz * 3_600_000).toISOString().slice(0, 10);
+}
+
+/** Şu anki ve sıradaki vakit */
+export function currentAndNext(days: PrayerDay[], now: number) {
+  const all = days.flatMap((day) =>
+    PRAYERS.map((p) => ({
+      day,
+      key: p.key,
+      label: p.label,
+      t: timeOf(day, p.key),
+    })),
+  );
+  const i = all.findIndex((x) => x.t > now);
+  return { current: i > 0 ? all[i - 1] : null, next: i >= 0 ? all[i] : null };
+}
+
+// ---------- Yer seçimi ----------
+const LOC_KEY = "ezan-location";
+
+export async function getEzanLocation(): Promise<EzanLocation | null> {
+  try {
+    const raw = await AsyncStorage.getItem(LOC_KEY);
+    return raw ? (JSON.parse(raw) as EzanLocation) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function setEzanLocation(loc: EzanLocation) {
+  await AsyncStorage.setItem(LOC_KEY, JSON.stringify(loc)).catch(() => {});
+}
+
+// ---------- Ezan bildirimi (varsayılan kapalı) ----------
+const NOTIFY_KEY = "ezan-notify";
+const PLAN_KEY = "ezan-plan";
+/** Kaç günlük ezan bildirimi önceden kurulur (uygulama her açıldığında yenilenir) */
+const PLAN_DAYS = 7;
+export const EZAN_PREFIX = "ezan-";
+
+export async function getEzanNotify() {
+  return (await AsyncStorage.getItem(NOTIFY_KEY).catch(() => null)) === "1";
+}
+
+export async function setEzanNotify(on: boolean) {
+  await AsyncStorage.setItem(NOTIFY_KEY, on ? "1" : "0").catch(() => {});
+}
+
+async function ensureChannel() {
+  if (Platform.OS !== "android") return;
+  await Notifications.setNotificationChannelAsync("ezan", {
+    name: "Ezan vakitleri",
+    description: "Seçtiğin yerde ezan vakti girince bildirim",
+    // eslint-disable-next-line import/namespace -- enum `export *` ile geliyor, eklenti göremiyor
+    importance: Notifications.AndroidImportance.HIGH,
+    // eslint-disable-next-line import/namespace -- enum `export *` ile geliyor, eklenti göremiyor
+    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+    sound: "default",
+  });
+}
+
+/**
+ * Ezan bildirimlerini önümüzdeki günler için kurar (kapalıysa hepsini kaldırır).
+ * Plan değişmediyse cihaza dokunulmaz (eski telefonlarda gereksiz alarm kurulmasın).
+ */
+export async function syncEzanNotifications(
+  days: PrayerDay[] | null,
+  place: string | null,
+) {
+  const on = await getEzanNotify();
+  const now = Date.now();
+  const items =
+    on && days && place
+      ? days
+          .slice(0, PLAN_DAYS + 1)
+          .flatMap((day) =>
+            EZAN_KEYS.map((key) => ({
+              id: `${EZAN_PREFIX}${day.date}-${key}`,
+              t: timeOf(day, key),
+              day,
+              key,
+            })),
+          )
+          .filter((x) => x.t > now)
+          .slice(0, PLAN_DAYS * EZAN_KEYS.length)
+      : [];
+  const planKey = JSON.stringify([place, items.map((x) => [x.id, x.t])]);
+  if ((await AsyncStorage.getItem(PLAN_KEY).catch(() => null)) === planKey)
+    return;
+  // Eski ezan bildirimleri kaldırılır, yenileri kurulur
+  const scheduled =
+    await Notifications.getAllScheduledNotificationsAsync().catch(() => []);
+  for (const n of scheduled)
+    if (n.identifier.startsWith(EZAN_PREFIX))
+      await Notifications.cancelScheduledNotificationAsync(n.identifier).catch(
+        () => {},
+      );
+  if (items.length) await ensureChannel();
+  for (const x of items) {
+    await Notifications.scheduleNotificationAsync({
+      identifier: x.id,
+      content: {
+        title: `🕌 ${EZAN_NAME[x.key]} ezanı · ${place}`,
+        body: `${EZAN_NAME[x.key]} vakti girdi (${x.day[x.key]})`,
+        data: { kind: "ezan" },
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: x.t,
+        ...(Platform.OS === "android" ? { channelId: "ezan" } : {}),
+      },
+    }).catch(() => {});
+  }
+  await AsyncStorage.setItem(PLAN_KEY, planKey).catch(() => {});
+}

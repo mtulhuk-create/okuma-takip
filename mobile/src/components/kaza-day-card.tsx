@@ -13,7 +13,7 @@ export function KazaDayCard() {
   if (!data?.enabled) return null;
   return (
     <Card style={{ gap: 10, padding: 12 }}>
-      <Pressable onPress={() => router.push("/kaza")} hitSlop={4}>
+      <Pressable onPress={() => router.push("/kaza?view=kaza")} hitSlop={4}>
         <Row gap={8}>
           <View style={{ width: 24, height: 24, borderRadius: 7, backgroundColor: KAZA, alignItems: "center", justifyContent: "center" }}>
             <MoonStar size={13} color="#fff" />

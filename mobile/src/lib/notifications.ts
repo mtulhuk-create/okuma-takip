@@ -1,6 +1,7 @@
 // Okuma günü hatırlatmaları cihazda planlanır; böylece internet ya da push servisi olmadan da tam zamanında gelir.
 // Telefona yalnızca üç tür bildirim gelir: sabit gün/kaza kartı, okuma hatırlatmaları ve grup mesajları.
 import * as Notifications from "expo-notifications";
+import { EZAN_PREFIX } from "./ezan";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
@@ -359,11 +360,11 @@ async function syncOnce(fetchSchedule: () => Promise<Schedule>) {
   let create: Planned[];
   if (!prev) {
     // İlk çalıştırma (ya da eski sürümden geçiş): eski alarmların hepsi kaldırılıp plan baştan kurulur
-    await Notifications.cancelAllScheduledNotificationsAsync().catch(() => {});
-    cancel = [];
+    // Ezan bildirimleri ayrı planlanır: onlara dokunulmaz
+    cancel = scheduled.map((n) => n.identifier).filter((id) => !id.startsWith(EZAN_PREFIX));
     create = plan;
   } else {
-    cancel = scheduled.map((n) => n.identifier).filter((id) => !wanted.has(id) || prev![id] !== wanted.get(id)!.key);
+    cancel = scheduled.map((n) => n.identifier).filter((id) => !id.startsWith(EZAN_PREFIX) && (!wanted.has(id) || prev![id] !== wanted.get(id)!.key));
     create = plan.filter((p) => !existing.has(p.identifier) || prev![p.identifier] !== p.key);
   }
   // Sırayla: aynı anda onlarca alarm isteği göndermek eski cihazları yoruyor
