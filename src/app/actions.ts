@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { actionUser, cleanName, getMembership, requireAdmin } from "@/lib/auth";
 import { avatarInitial, chooseName, shownName } from "@/lib/names";
 import { activeBadges, cleanBadgeLabel, closeAllBadges } from "@/lib/badges";
-import { cancelKefaret, startKefaret } from "@/lib/kefaret";
+import { cancelKefaret, MAX_DAYS, startKefaret } from "@/lib/kefaret";
 import { run, str, int, type ActionState } from "@/lib/action-state";
 import { getDb } from "@/lib/db";
 import { parseLinks, saveBookLinks } from "@/lib/book-links";
@@ -598,7 +598,9 @@ export async function startKefaretAction(_: Prev, fd: FormData) {
     const { user } = await requireAdmin(groupId);
     const discount = int(fd, "discount", 1, 100, "İndirim oranı");
     const raise = int(fd, "raise", 5, 300, "Zam oranı");
-    const n = await startKefaret(groupId, user.id, discount, raise, str(fd, "userId") || undefined);
+    // Gün sayısı boşsa zam oranından hesaplanır (otomatik); doluysa yönetici belirlemiştir
+    const days = str(fd, "days") ? int(fd, "days", 1, MAX_DAYS, "Gün sayısı") : undefined;
+    const n = await startKefaret(groupId, user.id, discount, raise, str(fd, "userId") || undefined, days);
     await publish(groupId, { type: "refresh", reason: "money" });
     refresh();
     return `${n} kişi için kefaret okuması başlatıldı`;

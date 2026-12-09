@@ -1,4 +1,5 @@
-// Yönetici: kefaret okuması önizlemesi (?discount=50&raise=50&userId=) ve süren planlar
+// Yönetici: kefaret okuması önizlemesi (?discount=50&raise=50&days=&userId=) ve süren planlar
+// days verilirse gün sayısı elle belirlenmiştir (boşsa zam oranından otomatik hesaplanır)
 import { withUser } from "@/lib/api";
 import { requireAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
@@ -20,7 +21,8 @@ export const GET = withUser(async (_user, req, ctx: { params: Promise<{ id: stri
   const url = new URL(req.url);
   const discount = clamp(url.searchParams.get("discount"), 1, 100, 50);
   const raise = clamp(url.searchParams.get("raise"), 5, 300, 50);
-  const { group, pageValue, rows } = await previewKefaret(id, discount, raise, url.searchParams.get("userId") || undefined);
+  const days = url.searchParams.get("days") ? clamp(url.searchParams.get("days"), 1, MAX_DAYS, 30) : undefined;
+  const { group, pageValue, rows } = await previewKefaret(id, discount, raise, url.searchParams.get("userId") || undefined, days);
   const plans = await getDb().kefaretPlan.findMany({
     where: { groupId: id, status: { in: ["ACTIVE", "DONE"] } },
     orderBy: [{ status: "asc" }, { createdAt: "desc" }],
@@ -30,6 +32,7 @@ export const GET = withUser(async (_user, req, ctx: { params: Promise<{ id: stri
   return {
     discount,
     raise,
+    days: days ?? null,
     maxDays: MAX_DAYS,
     pageValue: Math.round(pageValue * 100) / 100,
     rows,
