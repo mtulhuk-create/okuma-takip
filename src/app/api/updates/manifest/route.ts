@@ -1,9 +1,6 @@
 // Uygulamanın sessiz güncellemeleri (expo-updates protokolü, Expo hesabı olmadan).
-// Güncelleme dosyaları GitHub Releases'te durur: her uygulama sürümü (runtime) için "ota-android-<sürüm>" ön sürümü,
-// içinde bundle, varlıklar ve manifest.json. Bu adres yalnızca o manifest'i protokolün istediği biçimde döndürür.
-// Yayınlama: mobile/scripts/publish-ota.mjs
-const REPO = "mtulhuk-create/okuma-takip";
-
+// Güncelleme dosyaları sitenin kendisinde durur: public/ota/android/<sürüm>/ (bundle, varlıklar ve manifest.json).
+// Bu adres o manifest'i protokolün istediği biçimde döndürür. Yayınlama: mobile/scripts/publish-ota.mjs
 type Manifest = { id: string; createdAt: string; runtimeVersion: string };
 
 function noUpdate() {
@@ -11,12 +8,13 @@ function noUpdate() {
 }
 
 export async function GET(req: Request) {
-  const runtime = req.headers.get("expo-runtime-version") ?? new URL(req.url).searchParams.get("runtime-version") ?? "";
-  const platform = req.headers.get("expo-platform") ?? new URL(req.url).searchParams.get("platform") ?? "";
+  const url = new URL(req.url);
+  const runtime = req.headers.get("expo-runtime-version") ?? url.searchParams.get("runtime-version") ?? "";
+  const platform = req.headers.get("expo-platform") ?? url.searchParams.get("platform") ?? "";
   if (platform !== "android" || !/^\d{1,3}(\.\d{1,4}){0,3}$/.test(runtime)) return noUpdate();
   let manifest: Manifest;
   try {
-    const res = await fetch(`https://github.com/${REPO}/releases/download/ota-android-${runtime}/manifest.json`, { next: { revalidate: 60 } });
+    const res = await fetch(`${url.origin}/ota/android/${runtime}/manifest.json`, { cache: "no-store" });
     if (!res.ok) return noUpdate();
     manifest = (await res.json()) as Manifest;
   } catch {

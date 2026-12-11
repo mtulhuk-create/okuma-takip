@@ -1,5 +1,5 @@
 // Play Store'suz güncelleme:
-// 1) Sessiz güncelleme (expo-updates, kendi sunucumuz): ekran/mantık değişiklikleri arka planda iner, uygulama
+// 1) Sessiz güncelleme (expo-updates, dosyalar sitenin public/ota klasöründe): ekran/mantık değişiklikleri arka planda iner, uygulama
 //    arka plana geçince yeni hâliyle yeniden başlar.
 // 2) Yeni sürüm (GitHub Releases): native değişiklikler için APK; uygulama içinde "Güncelle" ile indirilip kurulur.
 import AsyncStorage from "@react-native-async-storage/async-storage";
