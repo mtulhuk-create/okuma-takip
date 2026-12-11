@@ -48,6 +48,13 @@ object ChronoCard {
   fun hide(context: Context) {
     NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
     prefs(context).edit().clear().apply()
+    StickyGroup.refresh(context)
+    CardWidgets.updateChrono(context)
+  }
+
+  fun statusText(context: Context): String {
+    val ms = elapsed(context)
+    return if (running(context)) "Çalışıyor" else if (ms > 0) "Duraklatıldı" else "Okuma süreni ölç"
   }
 
   fun onAction(context: Context, what: String) {
@@ -61,6 +68,7 @@ object ChronoCard {
   }
 
   fun render(context: Context) {
+    CardWidgets.updateChrono(context)
     if (!isEnabled(context)) return
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       val nm = context.getSystemService(NotificationManager::class.java)
@@ -73,14 +81,14 @@ object ChronoCard {
         })
       }
     }
+    if (StickyGroup.isCombined(context)) {
+      NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+      StickyGroup.refresh(context)
+      return
+    }
     val on = running(context)
     val ms = elapsed(context)
-    val v = RemoteViews(context.packageName, R.layout.okuma_chrono_card)
-    // Chronometer tabanı: çalışırken sistem sayar; duraklatıldıysa birikmiş süre donuk gösterilir
-    v.setChronometer(R.id.ch_time, SystemClock.elapsedRealtime() - ms, null, on)
-    v.setTextViewText(R.id.ch_toggle, if (on) "Durdur" else if (ms > 0) "Devam" else "Başlat")
-    v.setOnClickPendingIntent(R.id.ch_toggle, intent(context, "toggle"))
-    v.setOnClickPendingIntent(R.id.ch_reset, intent(context, "reset"))
+    val v = view(context)
 
     val icon = context.resources.getIdentifier("notification_icon", "drawable", context.packageName).takeIf { it != 0 } ?: android.R.drawable.ic_dialog_info
     val builder = NotificationCompat.Builder(context, CHANNEL)
@@ -104,6 +112,41 @@ object ChronoCard {
     } catch (_: SecurityException) {
       // Bildirim izni yok
     }
+    StickyGroup.refresh(context)
+  }
+
+  fun view(context: Context): RemoteViews {
+    val on = running(context)
+    val ms = elapsed(context)
+    val v = RemoteViews(context.packageName, R.layout.okuma_chrono_card)
+    // Chronometer tabanı: çalışırken sistem sayar; duraklatıldıysa birikmiş süre donuk gösterilir
+    v.setChronometer(R.id.ch_time, SystemClock.elapsedRealtime() - ms, null, on)
+    v.setTextViewText(R.id.ch_toggle, if (on) "Durdur" else if (ms > 0) "Devam" else "Başlat")
+    v.setOnClickPendingIntent(R.id.ch_toggle, intent(context, "toggle"))
+    v.setOnClickPendingIntent(R.id.ch_reset, intent(context, "reset"))
+    return v
+  }
+
+  /** Widget: büyük süre, durum, başlat/durdur ve sıfırla */
+  fun widgetView(context: Context): RemoteViews {
+    val on = running(context)
+    val ms = elapsed(context)
+    val v = RemoteViews(context.packageName, R.layout.okuma_chrono_widget)
+    v.setChronometer(R.id.ch_time, SystemClock.elapsedRealtime() - ms, null, on)
+    v.setImageViewResource(R.id.ch_toggle, if (on) R.drawable.okuma_w_pause else R.drawable.okuma_w_play)
+    v.setTextViewText(R.id.cw_status, if (on) "● Çalışıyor" else if (ms > 0) "Duraklatıldı" else "Kronometre · okuma süreni ölç")
+    if (on) v.setTextColor(R.id.cw_status, 0xFF16A34A.toInt())
+    v.setOnClickPendingIntent(R.id.ch_toggle, intent(context, "toggle"))
+    v.setOnClickPendingIntent(R.id.ch_reset, intent(context, "reset"))
+    return v
+  }
+
+  /** Tek bildirimdeki sayfası (açıksa) */
+  fun page(context: Context): StickyGroup.Page? {
+    if (!isEnabled(context)) return null
+    val on = running(context)
+    val ms = elapsed(context)
+    return StickyGroup.Page("chrono", "Kronometre", if (on) "Kronometre çalışıyor" else if (ms > 0) "Kronometre duraklatıldı" else "Kronometre", 0xFF9B2C2C.toInt()) { view(context) }
   }
 
   private fun intent(context: Context, what: String): PendingIntent {

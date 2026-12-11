@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ana ekran ve kilit ekranı (destekleyen sürümlerde) widget'ı; kart değişince uygulama tazeler -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+  android:minWidth="200dp" android:minHeight="60dp" android:minResizeWidth="160dp" android:minResizeHeight="50dp"
+  android:targetCellWidth="3" android:targetCellHeight="1" android:resizeMode="horizontal|vertical"
+  android:updatePeriodMillis="0" android:widgetCategory="home_screen|keyguard"
+  android:initialLayout="@layout/okuma_chrono_widget" android:previewLayout="@layout/okuma_chrono_widget"
+  android:description="@string/okuma_chrono_widget_desc" />

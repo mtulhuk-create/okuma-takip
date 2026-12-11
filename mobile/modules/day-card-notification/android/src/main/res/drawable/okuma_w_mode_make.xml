@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kaza widget'ı: kıldım modu -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+  <item android:state_pressed="true"><shape android:shape="rectangle"><solid android:color="#3730A3" /><corners android:radius="99dp" /></shape></item>
+  <item><shape android:shape="rectangle"><solid android:color="@color/kaza_primary" /><corners android:radius="99dp" /></shape></item>
+</selector>

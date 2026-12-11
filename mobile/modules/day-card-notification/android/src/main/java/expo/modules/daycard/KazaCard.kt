@@ -39,42 +39,63 @@ object KazaCard {
   fun save(context: Context, p: JSONObject) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("card", p.toString()).apply()
   fun load(context: Context): JSONObject? = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("card", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
 
+  private fun cfg(context: Context) = context.getSharedPreferences("okuma_kaza_cfg", Context.MODE_PRIVATE)
+
+  /** Sabit bildirim açık mı (kapalıyken veri yine tutulur: widget kullanır) */
+  fun notifyOn(context: Context) = cfg(context).getBoolean("notify", true)
+
+  fun setNotify(context: Context, on: Boolean) {
+    cfg(context).edit().putBoolean("notify", on).apply()
+    if (!on) NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+  }
+
+  /** Kart şu an gösteriliyor mu (gizlenince kayıt silinir) */
+  fun isShown(context: Context) = load(context) != null
+
   fun hide(context: Context) {
     NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+    StickyGroup.refresh(context)
+    CardWidgets.updateKaza(context)
   }
 
   private fun fmt(n: Int) = NumberFormat.getIntegerInstance(Locale("tr", "TR")).format(n)
 
-  fun render(context: Context, p: JSONObject, status: String? = null) {
-    save(context, p)
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      val nm = context.getSystemService(NotificationManager::class.java)
-      if (nm.getNotificationChannel(CHANNEL) == null) {
-        // Sessiz ama görünür: kilit ekranında ve panelde normal bildirim gibi durur
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Namaz kaza kartı", NotificationManager.IMPORTANCE_DEFAULT).apply {
-          description = "Bildirim panelinde kaza namazlarını işaretleme kartı"
-          setSound(null, null)
-          enableVibration(false)
-          setShowBadge(false)
-        })
-      }
-    }
+  // Son durum metni (tek bildirimde başlıkta gösterilir)
+  private var lastStatus: String? = null
+
+  private fun summary(p: JSONObject): String {
     val remaining = p.optJSONObject("remaining") ?: JSONObject()
     val total = PRAYERS.sumOf { remaining.optInt(it) }
     val today = p.optInt("today")
     val goal = p.optInt("goal")
+    return "${fmt(total)} kalan · bugün ${if (goal > 0) "$today/$goal" else "$today"}${if (p.optString("mode") == "add") " · kaçırdım modu" else ""}"
+  }
+
+  private fun smallView(context: Context, p: JSONObject): RemoteViews {
+    val remaining = p.optJSONObject("remaining") ?: JSONObject()
     val add = p.optString("mode") == "add"
-    val small = RemoteViews(context.packageName, R.layout.okuma_kaza_card_small)
-    val big = RemoteViews(context.packageName, R.layout.okuma_kaza_card)
-    for (v in listOf(small, big)) {
-      for (k in PRAYERS) {
-        v.setTextViewText(COUNT.getValue(k), fmt(remaining.optInt(k)))
-        // Kaçırdım modunda vakit adının başında "+"
-        val label = p.optJSONObject("labels")?.optString(k)?.takeIf { it.isNotEmpty() } ?: k
-        v.setTextViewText(NAME.getValue(k), if (add) "+ $label" else label)
-        v.setOnClickPendingIntent(BUTTON.getValue(k), intent(context, k))
-      }
+    val v = RemoteViews(context.packageName, R.layout.okuma_kaza_card_small)
+    for (k in PRAYERS) {
+      v.setTextViewText(COUNT.getValue(k), fmt(remaining.optInt(k)))
+      val label = p.optJSONObject("labels")?.optString(k)?.takeIf { it.isNotEmpty() } ?: k
+      v.setTextViewText(NAME.getValue(k), if (add) "+ $label" else label)
+      v.setOnClickPendingIntent(BUTTON.getValue(k), intent(context, k))
+    }
+    return v
+  }
+
+  /** Açık kart: vakit butonları, kıldım/kaçırdım modu, durum ve geri al (widget'ta da kullanılır) */
+  fun bigView(context: Context, p: JSONObject, status: String?, layout: Int = R.layout.okuma_kaza_card): RemoteViews {
+    val remaining = p.optJSONObject("remaining") ?: JSONObject()
+    val add = p.optString("mode") == "add"
+    val big = RemoteViews(context.packageName, layout)
+    for (k in PRAYERS) {
+      big.setTextViewText(COUNT.getValue(k), fmt(remaining.optInt(k)))
+      // Kaçırdım modunda vakit adının başında "+"
+      val label = p.optJSONObject("labels")?.optString(k)?.takeIf { it.isNotEmpty() } ?: k
+      big.setTextViewText(NAME.getValue(k), if (add) "+ $label" else label)
+      big.setOnClickPendingIntent(BUTTON.getValue(k), intent(context, k))
     }
     // Mod seçimi: − Kıldım (kalandan düşer) / + Kaçırdım (kazaya ekler)
     big.setInt(R.id.km_make, "setBackgroundResource", if (add) R.drawable.okuma_kaza_mode else R.drawable.okuma_kaza_mode_on)
@@ -88,7 +109,67 @@ object KazaCard {
     val last = p.optString("last").takeIf { it in PRAYERS }
     big.setViewVisibility(R.id.k_undo, if (last != null) View.VISIBLE else View.GONE)
     big.setOnClickPendingIntent(R.id.k_undo, intent(context, "undo"))
-    val summary = "${fmt(total)} kalan · bugün ${if (goal > 0) "$today/$goal" else "$today"}${if (add) " · kaçırdım modu" else ""}"
+    return big
+  }
+
+  /** Widget: açık kartın aynısı + kalan toplam ve bugünkü hedef çubuğu */
+  fun widgetView(context: Context, p: JSONObject): RemoteViews {
+    val v = RemoteViews(context.packageName, R.layout.okuma_kaza_widget)
+    val remaining = p.optJSONObject("remaining") ?: JSONObject()
+    val add = p.optString("mode") == "add"
+    for (k in PRAYERS) {
+      v.setTextViewText(COUNT.getValue(k), fmt(remaining.optInt(k)))
+      val label = p.optJSONObject("labels")?.optString(k)?.takeIf { it.isNotEmpty() } ?: k
+      v.setTextViewText(NAME.getValue(k), if (add) "+ $label" else label)
+      v.setOnClickPendingIntent(BUTTON.getValue(k), intent(context, k))
+    }
+    v.setTextViewText(R.id.kw_total, fmt(PRAYERS.sumOf { remaining.optInt(it) }))
+    val today = p.optInt("today")
+    val goal = p.optInt("goal")
+    // Butona basınca kısa durum ("Sabah kılındı ✓"), yoksa bugünkü ilerleme
+    v.setTextViewText(R.id.kw_sub, lastStatus ?: "kalan · bugün ${if (goal > 0) "$today/$goal" else "$today"}")
+    // Mod düğmesi: dokununca kıldım ↔ kaçırdım
+    v.setTextViewText(R.id.kw_mode, if (add) "+ Kaçırdım" else "− Kıldım")
+    v.setInt(R.id.kw_mode, "setBackgroundResource", if (add) R.drawable.okuma_w_mode_add else R.drawable.okuma_w_mode_make)
+    v.setTextColor(R.id.kw_mode, if (add) 0xFFE11D48.toInt() else Color.WHITE)
+    v.setOnClickPendingIntent(R.id.kw_mode, intent(context, if (add) "mode_make" else "mode_add"))
+    val last = p.optString("last").takeIf { it in PRAYERS }
+    v.setViewVisibility(R.id.kw_undo, if (last != null) View.VISIBLE else View.GONE)
+    v.setOnClickPendingIntent(R.id.kw_undo, intent(context, "undo"))
+    return v
+  }
+
+  /** Tek bildirimdeki sayfası (kart gösteriliyorsa) */
+  fun page(context: Context): StickyGroup.Page? {
+    if (!notifyOn(context)) return null
+    val p = load(context) ?: return null
+    return StickyGroup.Page("kaza", "Kaza namazları", lastStatus ?: summary(p), PRIMARY) { smallView(context, p) }
+  }
+
+  fun render(context: Context, p: JSONObject, status: String? = null) {
+    save(context, p)
+    lastStatus = status
+    CardWidgets.updateKaza(context)
+    if (!notifyOn(context) || StickyGroup.isCombined(context)) {
+      NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+      StickyGroup.refresh(context)
+      return
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      val nm = context.getSystemService(NotificationManager::class.java)
+      if (nm.getNotificationChannel(CHANNEL) == null) {
+        // Sessiz ama görünür: kilit ekranında ve panelde normal bildirim gibi durur
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Namaz kaza kartı", NotificationManager.IMPORTANCE_DEFAULT).apply {
+          description = "Bildirim panelinde kaza namazlarını işaretleme kartı"
+          setSound(null, null)
+          enableVibration(false)
+          setShowBadge(false)
+        })
+      }
+    }
+    val small = smallView(context, p)
+    val big = bigView(context, p, status)
+    val summary = summary(p)
 
     val icon = context.resources.getIdentifier("notification_icon", "drawable", context.packageName).takeIf { it != 0 } ?: android.R.drawable.ic_dialog_info
     val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
@@ -118,6 +199,7 @@ object KazaCard {
     } catch (_: SecurityException) {
       // Bildirim izni yok
     }
+    StickyGroup.refresh(context)
   }
 
   private fun intent(context: Context, what: String): PendingIntent {

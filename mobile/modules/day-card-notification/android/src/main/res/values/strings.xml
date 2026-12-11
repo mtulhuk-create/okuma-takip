@@ -1,4 +1,10 @@
 <resources>
   <string name="okuma_ezan_widget_label">Ezan vakitleri</string>
   <string name="okuma_ezan_widget_desc">Sıradaki ezan vakti, geri sayım ve günün vakitleri</string>
+  <string name="okuma_day_widget_label">Bugünün kartı</string>
+  <string name="okuma_day_widget_desc">Gün kartı: kalan süre, gün çubuğu ve okudum butonları</string>
+  <string name="okuma_kaza_widget_label">Namaz kaza</string>
+  <string name="okuma_kaza_widget_desc">Kalan kaza namazları ve kıldım butonları</string>
+  <string name="okuma_chrono_widget_label">Kronometre</string>
+  <string name="okuma_chrono_widget_desc">Okuma süreni ölçen kronometre</string>
 </resources>

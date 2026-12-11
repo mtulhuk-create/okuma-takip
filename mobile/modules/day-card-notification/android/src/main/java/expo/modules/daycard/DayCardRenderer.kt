@@ -46,6 +46,36 @@ object DayCardRenderer {
 
   fun ids(context: Context): Set<String> = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all.keys
 
+  private fun cfg(context: Context) = context.getSharedPreferences("okuma_day_card_cfg", Context.MODE_PRIVATE)
+
+  /** Sabit bildirim açık mı (kapalıyken kart verisi yine tutulur: widget kullanır) */
+  fun notifyOn(context: Context) = cfg(context).getBoolean("notify", true)
+
+  fun setNotify(context: Context, on: Boolean) {
+    cfg(context).edit().putBoolean("notify", on).apply()
+    if (!on) {
+      val nm = NotificationManagerCompat.from(context)
+      for (id in ids(context)) nm.cancel(notificationId(id))
+    }
+  }
+
+  /** Widget: süresi geçmemiş ilk grubun kartı */
+  fun widgetCard(context: Context): JSONObject? {
+    val now = System.currentTimeMillis()
+    return ids(context).sorted().mapNotNull { load(context, it) }.firstOrNull { it.optLong("deadline") > now }
+  }
+
+  fun widgetView(context: Context, p: JSONObject): RemoteViews {
+    val id = p.getString("id")
+    return RemoteViews(context.packageName, R.layout.okuma_day_card_big).also {
+      fill(context, it, p, statuses[id], p.optLong("deadline") - System.currentTimeMillis(), big = true, widget = true)
+      // Grup adı widget'ın başlığında: çubuk satırın tamamını kaplar
+      it.setViewVisibility(R.id.title, View.GONE)
+    }
+  }
+
+  fun statusOf(id: String): String? = statuses[id]
+
   fun forget(context: Context, id: String) {
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(id).apply()
   }
@@ -59,9 +89,18 @@ object DayCardRenderer {
     if (left <= 0) {
       nm.cancel(notificationId(id))
       forget(context, id)
+      StickyGroup.refresh(context)
+      CardWidgets.updateDay(context)
       return
     }
     save(context, p)
+    if (status != null) statuses[id] = status else statuses.remove(id)
+    CardWidgets.updateDay(context)
+    if (!notifyOn(context) || StickyGroup.isCombined(context)) {
+      nm.cancel(notificationId(id))
+      StickyGroup.refresh(context)
+      return
+    }
     val small = RemoteViews(context.packageName, R.layout.okuma_day_card_small)
     val big = RemoteViews(context.packageName, R.layout.okuma_day_card_big)
     fill(context, small, p, status, left, big = false)
@@ -100,9 +139,33 @@ object DayCardRenderer {
     } catch (_: SecurityException) {
       // Bildirim izni yok
     }
+    StickyGroup.refresh(context)
   }
 
-  private fun fill(context: Context, v: RemoteViews, p: JSONObject, status: String?, left: Long, big: Boolean) {
+  // Butona basınca kısa durum metni (tek bildirimde başlıkta)
+  private val statuses = HashMap<String, String>()
+
+  /** Tek bildirimdeki sayfaları: süresi geçmemiş her grubun kartı */
+  fun pages(context: Context): List<StickyGroup.Page> {
+    if (!notifyOn(context)) return emptyList()
+    val now = System.currentTimeMillis()
+    return ids(context).sorted().mapNotNull { id ->
+      val p = load(context, id) ?: return@mapNotNull null
+      val deadline = p.optLong("deadline")
+      if (deadline <= now) {
+        forget(context, id)
+        return@mapNotNull null
+      }
+      val s = segments(p)
+      val title = listOf(p.optString("title"), statuses[id] ?: "${s.getValue("kef") + s.getValue("read") + s.getValue("min")}/${s.values.sum()} okudu").filter { it.isNotEmpty() }.joinToString(" · ")
+      StickyGroup.Page("day:$id", "Bugünün kartı", title, 0xFF9B2C2C.toInt(), deadline) {
+        RemoteViews(context.packageName, R.layout.okuma_day_card_small).also { fill(context, it, p, statuses[id], deadline - System.currentTimeMillis(), big = false) }
+      }
+    }
+  }
+
+  private fun fill(context: Context, v: RemoteViews, p: JSONObject, status: String?, left: Long, big: Boolean, widget: Boolean = false) {
+    if (widget) CardWidgets.tint(context, v, listOf(R.id.title), listOf(R.id.count, R.id.subtitle))
     val id = p.getString("id")
     v.setTextViewText(R.id.title, p.optString("title"))
     val subtitle = p.optString("subtitle")
@@ -145,6 +208,7 @@ object DayCardRenderer {
       val pages = if (b.isNull("pages")) null else b.optInt("pages")
       val unit = p.optString("unit", "PAGES")
       row.setTextViewText(R.id.book_title, b.optString("title"))
+      if (widget) CardWidgets.tint(context, row, listOf(R.id.book_title), if (wide) listOf(R.id.book_info) else emptyList())
       if (wide) {
         val info = buildString {
           append("Hedef ${amount(target, unit)} · alt sınır ${amount(min, unit)}")

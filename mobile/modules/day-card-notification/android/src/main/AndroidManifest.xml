@@ -1,18 +1,43 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <!-- Uygulama içi güncelleme: yeni sürümün kurulum ekranını açabilmek için -->
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
   <application>
+    <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.okuma.updates" android:exported="false" android:grantUriPermissions="true">
+      <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/okuma_update_paths" />
+    </provider>
     <receiver android:name="expo.modules.daycard.DayCardReceiver" android:exported="false" />
     <receiver android:name="expo.modules.daycard.DayCardAlarmReceiver" android:exported="false" />
     <receiver android:name="expo.modules.daycard.KazaReceiver" android:exported="false" />
     <receiver android:name="expo.modules.daycard.InboxReceiver" android:exported="false" />
     <receiver android:name="expo.modules.daycard.ChronoReceiver" android:exported="false" />
     <receiver android:name="expo.modules.daycard.EzanReceiver" android:exported="false" />
+    <receiver android:name="expo.modules.daycard.StickyReceiver" android:exported="false" />
     <!-- Ana ekran ezan vakti widget'ı -->
     <receiver android:name="expo.modules.daycard.EzanWidget" android:exported="true" android:label="@string/okuma_ezan_widget_label">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
       </intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/okuma_ezan_widget_info" />
+    </receiver>
+    <!-- Sabit kart widget'ları (ana ekran / kilit ekranı) -->
+    <receiver android:name="expo.modules.daycard.DayWidget" android:exported="true" android:label="@string/okuma_day_widget_label">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/okuma_day_widget_info" />
+    </receiver>
+    <receiver android:name="expo.modules.daycard.KazaWidget" android:exported="true" android:label="@string/okuma_kaza_widget_label">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/okuma_kaza_widget_info" />
+    </receiver>
+    <receiver android:name="expo.modules.daycard.ChronoWidget" android:exported="true" android:label="@string/okuma_chrono_widget_label">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/okuma_chrono_widget_info" />
     </receiver>
     <!-- Anlık bildirim: expo-notifications'ın servisi -1 önceliklidir, mesajlar buraya gelir -->
     <service android:name="expo.modules.daycard.PushService" android:exported="false">

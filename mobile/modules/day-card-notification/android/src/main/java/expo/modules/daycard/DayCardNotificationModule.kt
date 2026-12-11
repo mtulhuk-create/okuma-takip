@@ -17,6 +17,29 @@ class DayCardNotificationModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("DayCardNotification")
 
+    Events("onUpdateProgress")
+
+    // Uygulama içi güncelleme: "ready" (kurulum ekranı açıldı) ya da "permission" (önce izin ekranı açıldı)
+    AsyncFunction("installUpdate") { url: String, version: String, promise: Promise ->
+      val ctx = context
+      Thread {
+        try {
+          val apk = AppUpdater.download(ctx, url, version) { got, total ->
+            runCatching { sendEvent("onUpdateProgress", mapOf("received" to got.toDouble(), "total" to total.toDouble())) }
+          }
+          if (!AppUpdater.canInstall(ctx)) {
+            AppUpdater.openInstallPermission(ctx)
+            promise.resolve("permission")
+          } else {
+            AppUpdater.install(ctx, apk)
+            promise.resolve("ready")
+          }
+        } catch (e: Throwable) {
+          promise.reject("ERR_UPDATE", e.message ?: "Güncelleme indirilemedi", e)
+        }
+      }.start()
+    }
+
     Function("show") { json: String ->
       DayCardRenderer.render(context, JSONObject(json))
     }
@@ -99,6 +122,26 @@ class DayCardNotificationModule : Module() {
       EzanCard.setCardEnabled(context, on)
     }
 
+    // Sabit kartları tek bildirimde birleştir (Android bildirim grubu)
+    Function("setStickyCombined") { on: Boolean ->
+      StickyGroup.setCombined(context, on)
+    }
+
+    Function("getStickyCombined") {
+      StickyGroup.isCombined(context)
+    }
+
+    // Sabit bildirim kapalıyken kart verisi yine gelir (widget için); bildirim gösterilmez
+    Function("setDayNotify") { on: Boolean ->
+      DayCardRenderer.setNotify(context, on)
+      StickyGroup.refresh(context)
+    }
+
+    Function("setKazaNotify") { on: Boolean ->
+      KazaCard.setNotify(context, on)
+      StickyGroup.refresh(context)
+    }
+
     Function("hideKaza") {
       KazaCard.hide(context)
     }
@@ -122,6 +165,8 @@ class DayCardNotificationModule : Module() {
     Function("hide") { id: String ->
       NotificationManagerCompat.from(context).cancel(DayCardRenderer.notificationId(id))
       DayCardRenderer.forget(context, id)
+      StickyGroup.refresh(context)
+      CardWidgets.updateDay(context)
     }
 
     Function("hideAll") {
@@ -130,6 +175,8 @@ class DayCardNotificationModule : Module() {
         nm.cancel(DayCardRenderer.notificationId(id))
         DayCardRenderer.forget(context, id)
       }
+      StickyGroup.refresh(context)
+      CardWidgets.updateDay(context)
     }
   }
 }

@@ -10,6 +10,7 @@ import {
   Switch,
   Text,
   TextInput,
+  useColorScheme,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -27,6 +28,7 @@ import {
   loadEzan,
   localDate,
   PRAYERS,
+  timeOf,
   setEzanLocation,
   setEzanNotify,
   syncEzanNotifications,
@@ -120,21 +122,58 @@ export function EzanStrip() {
 
 function StripBody({ loc }: { loc: EzanLocation }) {
   const c = useColors();
+  const dark = useColorScheme() === "dark";
   const router = useRouter();
   const fetcher = useApiFetch();
   const path = timesPath(loc.district.id);
   const q = useQuery<PrayerDay[]>({ queryKey: [path], queryFn: () => loadEzan(path, fetcher<PrayerDay[]>), staleTime: 3_600_000 });
   const now = useNow();
   if (!q.data) return null;
-  const { next } = currentAndNext(q.data, now);
+  const { current, next } = currentAndNext(q.data, now);
   if (!next) return null;
+  // Gösterilen gün: sıradaki vaktin günü (yatsıdan sonra yarının vakitleri)
+  const day = next.day;
+  const tomorrow = day.date !== localDate(now, day.tz);
+  const progress = current ? Math.min(1, Math.max(0, (now - current.t) / (next.t - current.t))) : 0;
+  // Temaya uygun yumuşak tonlar: açıkta açık yeşil zemin, koyuda kartla uyumlu koyu yeşil yüzey
+  const accent = dark ? "#5fb3a8" : EZAN;
+  const bg = dark ? "#1d2a28" : "#eaf3f1";
+  const border = dark ? "#2c3f3c" : "#cfe5e0";
   return (
-    <Pressable onPress={() => router.push("/kaza?view=vakit")} style={{ flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: EZAN + "14", borderWidth: 1, borderColor: EZAN + "33" }}>
-      <Clock size={15} color={EZAN} />
-      <Text style={{ flex: 1, fontFamily: fonts.medium, fontSize: 13, color: c.foreground }} numberOfLines={1}>
-        {loc.district.name} · {next.label} {next.day[next.key]}
-      </Text>
-      <Text style={{ fontFamily: fonts.semibold, fontSize: 13, color: EZAN, fontVariant: ["tabular-nums"] }}>{countdown(next.t - now)} kaldı</Text>
+    <Pressable onPress={() => router.push("/kaza?view=vakit")} style={{ borderRadius: 14, paddingHorizontal: 11, paddingVertical: 8, gap: 6, backgroundColor: bg, borderWidth: 1, borderColor: border }}>
+      <Row gap={7}>
+        <Clock size={15} color={accent} />
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontFamily: fonts.bold, fontSize: 15, color: c.foreground, lineHeight: 19 }} numberOfLines={1}>
+            {tomorrow ? "Yarın " : ""}
+            {next.label} {day[next.key]}
+          </Text>
+          <Text style={{ fontFamily: fonts.medium, fontSize: 11, color: c.mutedForeground, lineHeight: 14 }} numberOfLines={1}>
+            {loc.district.name === loc.city.name ? loc.city.name : `${loc.district.name}, ${loc.city.name}`} · {day.hijri}
+          </Text>
+        </View>
+        <Text style={{ fontFamily: fonts.bold, fontSize: 18, color: accent, fontVariant: ["tabular-nums"], lineHeight: 22 }}>
+          {countdown(next.t - now)}
+          <Text style={{ fontFamily: fonts.medium, fontSize: 10.5, color: c.mutedForeground }}> kaldı</Text>
+        </Text>
+      </Row>
+      <View style={{ height: 3, borderRadius: 2, backgroundColor: accent + "2e", overflow: "hidden" }}>
+        <View style={{ width: `${progress * 100}%`, height: 3, backgroundColor: accent }} />
+      </View>
+      <Row gap={3}>
+        {PRAYERS.map((p) => {
+          const isNext = p.key === next.key;
+          const past = !tomorrow && timeOf(day, p.key) <= now && !isNext;
+          return (
+            <View key={p.key} style={{ flex: 1, alignItems: "center", paddingVertical: 2, borderRadius: 7, backgroundColor: isNext ? accent + (dark ? "33" : "1f") : "transparent", opacity: past ? 0.5 : 1 }}>
+              <Text style={{ fontFamily: fonts.medium, fontSize: 9.5, lineHeight: 12, color: isNext ? accent : c.mutedForeground }} numberOfLines={1}>
+                {p.label}
+              </Text>
+              <Text style={{ fontFamily: isNext ? fonts.bold : fonts.semibold, fontSize: 12, lineHeight: 15, color: isNext ? accent : c.foreground, fontVariant: ["tabular-nums"] }}>{day[p.key]}</Text>
+            </View>
+          );
+        })}
+      </Row>
     </Pressable>
   );
 }

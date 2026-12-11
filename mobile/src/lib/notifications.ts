@@ -9,7 +9,7 @@ import { API_URL } from "./config";
 import { enqueue } from "./offline";
 import { LITE } from "./variant";
 import { formatAmount, type DayCard } from "./types";
-import { dayCardNotificationAvailable, hideDayCardNotification, scheduleDayCardNotificationsJson, showDayCardNotification, type DayCardPayload } from "../../modules/day-card-notification";
+import { dayCardNotificationAvailable, hideDayCardNotification, scheduleDayCardNotificationsJson, setDayCardNotify, showDayCardNotification, type DayCardPayload } from "../../modules/day-card-notification";
 
 export const REPORT_CATEGORY = "REPORT";
 /** Son çağrı: süre bitmeden 10 dakika önce tek hatırlatma (eskiden her dakika geliyordu, kalabalık yapıyordu) */
@@ -194,6 +194,8 @@ export async function showTodaySticky(data: Schedule) {
   const now = Date.now();
   const presented = await Notifications.getPresentedNotificationsAsync().catch(() => []);
   if (dayCardNotificationAvailable) {
+    // Ayar kapalıyken de kart verisi gider (ana ekran / kilit ekranı widget'ı); yalnızca bildirim gösterilmez
+    setDayCardNotify(on);
     for (const g of data.groups) {
       const p = g.periods.find((x) => new Date(x.start).getTime() <= now && new Date(x.deadline).getTime() > now);
       // Aynı günün basit sabit bildirimi (gün başı) varsa kaldır: tek kart kalsın
@@ -201,13 +203,11 @@ export async function showTodaySticky(data: Schedule) {
         const d = n.request.content.data as Partial<ReportData> | undefined;
         if (d?.groupId === g.groupId && (d.sticky || n.request.identifier === `today-${g.groupId}`)) await Notifications.dismissNotificationAsync(n.request.identifier).catch(() => {});
       }
-      if (on && p) showDayCardNotification(dayCardPayload(g, p));
+      if (p) showDayCardNotification(dayCardPayload(g, p));
       else hideDayCardNotification(g.groupId);
     }
     // Sonraki günlerin kartları gün başında sistem alarmıyla, uygulama açılmadan gösterilir
-    const next = on
-      ? data.groups.flatMap((g) => g.periods.filter((x) => new Date(x.start).getTime() > now).map((x) => ({ ...dayCardPayload(g, x), start: new Date(x.start).getTime() })))
-      : [];
+    const next = data.groups.flatMap((g) => g.periods.filter((x) => new Date(x.start).getTime() > now).map((x) => ({ ...dayCardPayload(g, x), start: new Date(x.start).getTime() })));
     // Plan değişmediyse alarmlara dokunulmaz (eski cihazlarda gereksiz sistem çağrısı olmasın)
     const json = JSON.stringify(next);
     if (json !== lastNativePlan) {
@@ -259,12 +259,28 @@ export async function sendTestNotification(fetchSchedule: () => Promise<Schedule
 }
 
 type Planned = { identifier: string; key: string; request: Notifications.NotificationRequestInput };
+
+// "İşaretleme yapmadın" saatlik hatırlatması: son bildirim saatinden N saat önce başlar, her saat tekrarlar
+// (okuma bildirilince kalanlar iptal edilir). Varsayılan açık, 5 saat; kişi 1–12 saat arası seçer ya da kapatır.
+const NAG_KEY = "nag-hours";
+export const NAG_DEFAULT = 5;
+export const NAG_MAX = 12;
+/** 0 = kapalı */
+export async function getNagHours() {
+  const raw = await AsyncStorage.getItem(NAG_KEY).catch(() => null);
+  if (raw == null) return NAG_DEFAULT;
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.min(NAG_MAX, Math.max(0, Math.round(n))) : NAG_DEFAULT;
+}
+export async function setNagHours(n: number) {
+  await AsyncStorage.setItem(NAG_KEY, String(Math.min(NAG_MAX, Math.max(0, Math.round(n))))).catch(() => {});
+}
 const PLAN_KEY = "notif-plan-v2";
 /** Son çağrı yalnızca en yakın iki okuma günü için planlanır (cihazda gereksiz alarm birikmesin) */
 const COUNTDOWN_PERIODS = LITE ? 1 : 2;
 
 /** Planlanması gereken bildirimler (her biri sabit kimlikli; aynı plan tekrar kurulmaz) */
-function buildPlan(data: Schedule, sticky: boolean, now: number): Planned[] {
+function buildPlan(data: Schedule, sticky: boolean, now: number, nagHours = 0): Planned[] {
   const out: Planned[] = [];
   // Kilit ekranı kartı (yerel) açıksa: gün başı kartını sistem alarmı gösterir; hatırlatmalardaki butonlar
   // uygulama kapalıyken JS başlamadan çalışmadığından kaldırılır, okuma karttaki butonlarla bildirilir
@@ -295,6 +311,17 @@ function buildPlan(data: Schedule, sticky: boolean, now: number): Planned[] {
         );
       }
       if (countdownPeriods++ >= COUNTDOWN_PERIODS) continue;
+      // Saatlik "işaretleme yapmadın": son saatlerde her saat (grubun kendi hatırlatmasıyla çakışan saat atlanır)
+      for (let k = nagHours; k >= 1; k--) {
+        const t = deadline.getTime() - k * 3_600_000;
+        if (t <= now || t < start || (g.reminderHours > 0 && t === remindAt)) continue;
+        add(
+          `nag-${g.groupId}-${p.dayKey}-${k}`,
+          t,
+          { title: `⏰ Bugün işaretleme yapmadın · ${g.name}`, body: `Son bildirim ${hhmm(deadline)} (${k} saat kaldı). Okuduysan şimdi işaretle.`, ...category, data: payload },
+          "reminders",
+        );
+      }
       const t = deadline.getTime() - LAST_CALL_MINUTES * 60_000;
       if (t > now && t >= start) {
         add(
@@ -345,7 +372,7 @@ async function syncOnce(fetchSchedule: () => Promise<Schedule>) {
   const now = Date.now();
   const sticky = await getStickyPref();
   await showTodaySticky(data).catch(() => {});
-  const plan = buildPlan(data, sticky, now);
+  const plan = buildPlan(data, sticky, now, await getNagHours());
 
   const raw = await AsyncStorage.getItem(PLAN_KEY).catch(() => null);
   let prev: Record<string, string> | null = null;

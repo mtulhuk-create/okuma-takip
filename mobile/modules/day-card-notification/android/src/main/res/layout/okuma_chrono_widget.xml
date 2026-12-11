@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kronometre widget'ı (tek satır): simge, süre ve durum; yuvarlak başlat/durdur ve sıfırla -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/wg_root"
+  android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:gravity="center_vertical"
+  android:background="@drawable/okuma_card_widget_bg" android:paddingLeft="14dp" android:paddingRight="14dp" android:paddingTop="10dp" android:paddingBottom="10dp">
+    <ImageView android:layout_width="40dp" android:layout_height="40dp" android:background="@drawable/okuma_w_icon_chrono" android:padding="9dp"
+      android:src="@drawable/okuma_w_timer" android:importantForAccessibility="no" />
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginLeft="12dp" android:orientation="vertical">
+        <Chronometer android:id="@+id/ch_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false"
+          android:text="00:00" android:fontFeatureSettings="tnum" android:maxLines="1" android:textColor="@color/okuma_fg" android:textSize="26sp" android:textStyle="bold" />
+        <TextView android:id="@+id/cw_status" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:includeFontPadding="false"
+          android:maxLines="1" android:ellipsize="end" android:text="Kronometre" android:textColor="@color/okuma_muted" android:textSize="11sp" />
+    </LinearLayout>
+    <ImageView android:id="@+id/ch_toggle" android:layout_width="44dp" android:layout_height="44dp" android:background="@drawable/okuma_w_round_on" android:padding="11dp"
+      android:src="@drawable/okuma_w_play" android:contentDescription="Başlat / durdur" />
+    <ImageView android:id="@+id/ch_reset" android:layout_width="44dp" android:layout_height="44dp" android:layout_marginLeft="8dp" android:background="@drawable/okuma_w_round"
+      android:padding="12dp" android:src="@drawable/okuma_w_reset" android:contentDescription="Sıfırla" />
+</LinearLayout>

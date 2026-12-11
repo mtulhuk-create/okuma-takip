@@ -1,6 +1,6 @@
 "use client";
 
-import { BookHeart, BookOpen, Check, Flame, CheckCheck, ChevronRight, Clock, Link2, Lock, X } from "lucide-react";
+import { BookHeart, BookOpen, Check, Flame, CheckCheck, ChevronRight, Clock, Link2, Lock, Snail, Sparkles, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { reportReading } from "@/app/actions";
@@ -520,7 +520,7 @@ function CategoryChips({ card, interactive }: { card: Card; interactive?: boolea
             <sel.Icon className="size-2.5" strokeWidth={3} />
             {sel.label}
           </span>
-          <div className="flex flex-wrap justify-center gap-x-1 gap-y-2">
+          <div className="flex flex-wrap justify-center gap-x-1 gap-y-2.5">
             {lists[sel.key].map((p) => (
               // Ekip çerçevesi: tüm kenar ince ve hafif saydam altın / gümüş / bronz; yazı kutunun tam ortasında
               <span
@@ -533,6 +533,7 @@ function CategoryChips({ card, interactive }: { card: Card; interactive?: boolea
                 {p.pages != null && p.pages > 0 && <span className="opacity-70">· {p.unit === "MINUTES" ? formatAmount(p.pages, p.unit) : p.pages}</span>}
                 {p.tier && <EdgeNotches tier={p.tier} offset={0.2} d={2.8} />}
                 <StreakFlame s={p.streak} />
+                <MiniBadge tag={p.badge} />
               </span>
             ))}
           </div>
@@ -687,5 +688,20 @@ export function DayShortcut({ card, groupId, onJump, onReported }: { card: Card;
         <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
       )}
     </div>
+  );
+}
+
+/** Kişiye verilen rozet: ismin sol üst köşesinde küçük ve hafif eğik (iyi: yeşil, latife: turuncu kesik çizgili) */
+function MiniBadge({ tag }: { tag?: Card["read"][number]["badge"] }) {
+  if (!tag) return null;
+  const good = tag.kind === "GOOD";
+  return (
+    <span
+      title={good ? "İyi rozet: 7 gün üst üste tam okudu" : "Latife rozeti: 7 gün tam okuyamadı"}
+      className={`pointer-events-none absolute -left-1.5 -top-2 z-[1] inline-flex -rotate-[10deg] items-center gap-px whitespace-nowrap px-1 text-[7.5px] leading-[11px] ${good ? "rounded-full bg-emerald-500 font-bold text-white shadow-sm" : "rounded-[2px] border border-dashed border-orange-400 bg-orange-50 font-semibold text-orange-800 dark:bg-orange-950 dark:text-orange-300"}`}
+    >
+      {good ? <Sparkles className="size-2" strokeWidth={2.75} /> : <Snail className="size-2" strokeWidth={2.75} />}
+      {tag.label}
+    </span>
   );
 }

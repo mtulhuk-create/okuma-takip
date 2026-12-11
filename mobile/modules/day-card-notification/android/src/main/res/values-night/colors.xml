@@ -6,4 +6,7 @@
   <color name="okuma_track">#40808080</color>
   <color name="okuma_selected_border">#D9FFFFFF</color>
   <color name="okuma_divider">#332E2B</color>
+  <color name="okuma_widget_bg">#1F1B1A</color>
+  <color name="okuma_widget_stroke">#26FFFFFF</color>
+  <color name="ezan_primary">#5FB3A8</color>
 </resources>

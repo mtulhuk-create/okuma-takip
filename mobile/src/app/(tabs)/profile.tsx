@@ -2,13 +2,13 @@ import { useClerk } from "@clerk/expo";
 import * as Application from "expo-application";
 import * as Notifications from "expo-notifications";
 import { useEffect, useState } from "react";
-import { AppState, Linking, Platform, Switch, Text, View } from "react-native";
+import { AppState, Linking, Platform, Pressable, Switch, Text, View } from "react-native";
 import { AppIconPicker } from "@/components/app-icon-picker";
 import { NameSheet } from "@/components/name-sheet";
 import { Avatar, Body, Button, Card, ErrorView, H1, Loading, Muted, Row, Screen, Segmented, Stat, Title } from "@/components/ui";
 import { toast, useApi, useApiFetch } from "@/lib/api";
 import { LITE } from "@/lib/variant";
-import { exactAlarmsAllowed, getLastSync, getStickyPref, requestExactAlarms, scheduledSummary, sendTestNotification, setStickyPref, setupNotifications, syncSchedule, SCHEDULE_PATH } from "@/lib/notifications";
+import { exactAlarmsAllowed, getLastSync, requestExactAlarms, scheduledSummary, sendTestNotification, setupNotifications, syncSchedule, SCHEDULE_PATH } from "@/lib/notifications";
 import { useThemePref } from "@/lib/theme-pref";
 import { setKazaStickyPref } from "@/lib/kaza";
 import { getMessagePref, markInboxSeen, setMessagePref } from "@/lib/inbox";
@@ -16,9 +16,12 @@ import { unregisterPushDevice } from "@/lib/push";
 import { hideAllDayCardNotifications, hideKazaNotification, scheduleDayCardNotificationsJson } from "../../../modules/day-card-notification";
 import { Bell, BookOpen, CalendarCheck, LogOut, Monitor, Moon, Palette, Pencil, Sun, Users, Wallet } from "lucide-react-native";
 import { fonts, useColors } from "@/lib/theme";
-import { formatMinutes, type MeResponse, type ProfileResponse } from "@/lib/types";
+import { formatMinutes, type ProfileResponse } from "@/lib/types";
 import { showAlert } from "@/lib/dialog";
-import { getChronoPref, hasMinutesGroup, setChronoPref } from "@/lib/chrono";
+import { setChronoPref } from "@/lib/chrono";
+import { StickySettings } from "@/components/sticky-settings";
+import { NagSetting } from "@/components/nag-setting";
+import { requestUpdateCheck } from "@/components/update-prompt";
 
 export default function ProfileScreen() {
   const { signOut } = useClerk();
@@ -26,11 +29,6 @@ export default function ProfileScreen() {
   const [perm, setPerm] = useState<{ notif: boolean; exact: boolean } | null>(null);
   const { pref, setPref } = useThemePref();
   const [editName, setEditName] = useState(false);
-  const [sticky, setSticky] = useState(false);
-  const [chrono, setChrono] = useState(false);
-  // Kronometre ayarı yalnızca saat hesabıyla okuyanlara görünür
-  const me = useApi<MeResponse>("/api/m/me");
-  const minutesReader = hasMinutesGroup(me.data);
   const [msgNotify, setMsgNotify] = useState(true);
   const [status, setStatus] = useState<{ count: number; next: Date | null; error: string | null } | null>(null);
   const c = useColors();
@@ -48,8 +46,6 @@ export default function ProfileScreen() {
       if (alive) setPerm({ notif: n.granted, exact });
     };
     check();
-    getStickyPref().then((v) => alive && setSticky(v));
-    getChronoPref().then((v) => alive && setChrono(v));
     getMessagePref().then((v) => alive && setMsgNotify(v));
     // Planlı bildirim özeti (yeniden planlamadan)
     scheduledSummary().then((sum) => alive && setStatus({ ...sum, error: getLastSync()?.error ?? null }));
@@ -133,7 +129,7 @@ export default function ProfileScreen() {
           <Title>Bildirimler</Title>
         </Row>
         <Body>
-          Telefonuna yalnızca üç tür bildirim gelir: kilit ekranındaki sabit gün/kaza kartı, okuma hatırlatmaları (grubun belirlediği saatte ve son 10 dakikada) ve gruplara yazılan mesajlar.
+          Telefonuna okuma hatırlatmaları (grubun belirlediği saatte ve son 10 dakikada), gruplara yazılan mesajlar ve açtığın sabit kartlar gelir. Sabit kartları aşağıdaki bölümden yönetebilirsin.
         </Body>
         {perm && !perm.notif && <Button title="Bildirimleri aç" onPress={enableNotifications} />}
         {perm && perm.notif && !perm.exact && (
@@ -147,43 +143,6 @@ export default function ProfileScreen() {
           />
         )}
         {perm?.notif && perm.exact && <Body style={{ color: c.success }}>Bildirimler açık ve tam zamanında gelecek.</Body>}
-        {perm?.notif && !LITE && (
-          <Row style={{ justifyContent: "space-between", borderTopWidth: 1, borderTopColor: c.border, paddingTop: 10 }}>
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontFamily: fonts.semibold, fontSize: 14, color: c.foreground }}>Bugünün kartı kilit ekranında</Text>
-              <Muted>Gün kartın okuma günü boyunca kilit ekranında ve bildirim panelinde durur: kalan süre, kaç kişinin okuduğu ve renkli butonlarla uygulamayı açmadan bildir. Gün bitince kalkar.</Muted>
-            </View>
-            <Switch
-              value={sticky}
-              onValueChange={async (v) => {
-                setSticky(v);
-                await setStickyPref(v);
-                await setupNotifications().catch(() => {});
-                await refreshStatus(true);
-              }}
-              trackColor={{ true: c.primary, false: c.muted }}
-              thumbColor="#fff"
-            />
-          </Row>
-        )}
-        {perm?.notif && minutesReader && (
-          <Row style={{ justifyContent: "space-between", borderTopWidth: 1, borderTopColor: c.border, paddingTop: 10 }}>
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontFamily: fonts.semibold, fontSize: 14, color: c.foreground }}>Kronometre</Text>
-              <Muted>Bildirim panelinde sabit bir kronometre durur; okuma süreni ölçmek için başlat, durdur, sıfırla. Okuma bildirimine bağlı değildir.</Muted>
-            </View>
-            <Switch
-              value={chrono}
-              onValueChange={async (v) => {
-                setChrono(v);
-                await setupNotifications().catch(() => {});
-                await setChronoPref(v);
-              }}
-              trackColor={{ true: c.primary, false: c.muted }}
-              thumbColor="#fff"
-            />
-          </Row>
-        )}
         {perm?.notif && (
           <Row style={{ justifyContent: "space-between", borderTopWidth: 1, borderTopColor: c.border, paddingTop: 10 }}>
             <View style={{ flex: 1 }}>
@@ -202,6 +161,7 @@ export default function ProfileScreen() {
             />
           </Row>
         )}
+        {perm?.notif && <NagSetting />}
         {perm?.notif && Platform.OS === "android" && (
           // Samsung vb. pil tasarrufu uygulamayı uyutursa hatırlatmalar gecikir ya da hiç gelmez
           <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: c.border, paddingTop: 10 }}>
@@ -242,6 +202,8 @@ export default function ProfileScreen() {
         )}
       </Card>
 
+      <StickySettings />
+
       <Muted>
         Diğer kullanıcılar seni davet etmek için adınla ya da kullanıcı adınla arayabilir. {data.user.email ? `Hesap: ${data.user.email}` : ""}
       </Muted>
@@ -274,6 +236,11 @@ export default function ProfileScreen() {
           ])
         }
       />
+      {!LITE && Platform.OS === "android" && (
+        <Pressable onPress={requestUpdateCheck} hitSlop={6} style={{ alignSelf: "center", paddingVertical: 4, paddingHorizontal: 12 }}>
+          <Text style={{ fontFamily: fonts.semibold, fontSize: 13, color: c.primary }}>Güncellemeleri denetle</Text>
+        </Pressable>
+      )}
       <Muted style={{ textAlign: "center" }}>
         Okuma Takip{LITE ? " Lite" : ""} v{Application.nativeApplicationVersion ?? "1.0.0"}
         {LITE ? "\nLite sürüm · eski telefonlar için, yönetici özellikleri yok" : ""}

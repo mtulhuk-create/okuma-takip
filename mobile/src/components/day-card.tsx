@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { BookHeart, BookOpen, Flame, Check, CheckCheck, ChevronRight, Clock, CloudOff, Link2, Lock, X, type LucideIcon } from "lucide-react-native";
+import { BookHeart, BookOpen, Flame, Check, CheckCheck, ChevronRight, Clock, CloudOff, Link2, Lock, Snail, Sparkles, X, type LucideIcon } from "lucide-react-native";
 import { memo, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View, Platform, Vibration, Animated, useColorScheme, type StyleProp, type ViewStyle } from "react-native";
 import { useAction } from "@/lib/api";
@@ -7,7 +7,7 @@ import { useOfflineQueue } from "@/lib/offline";
 import { formatDayLong, formatClock } from "@/lib/format";
 import { fonts, KEFARET, radius, STATE, useColors } from "@/lib/theme";
 import { NOTICE_MS, useCardNotice } from "@/lib/card-notice";
-import { formatAmount, type DayCard as Card, type ReadUnit } from "@/lib/types";
+import { formatAmount, type BadgeTag, type DayCard as Card, type ReadUnit } from "@/lib/types";
 import { Countdown } from "./countdown";
 import { Avatar, EdgeNotches, Row, TIER_COLORS } from "./ui";
 
@@ -528,7 +528,7 @@ function CategoryChips({ card, interactive }: { card: Card; interactive?: boolea
               <Text style={{ fontFamily: fonts.semibold, fontSize: 9, lineHeight: 12, includeFontPadding: false, color: sel.color(c) }}>{sel.label}</Text>
             </View>
           </View>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: 4, rowGap: 7 }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: 4, rowGap: 9 }}>
             {lists[sel.key].map((p) => (
               // Ekip çerçevesi: tüm kenar ince ve hafif saydam altın / gümüş / bronz
               <View
@@ -543,6 +543,7 @@ function CategoryChips({ card, interactive }: { card: Card; interactive?: boolea
                 {p.kefaret ? <BookHeart size={11} color={KEFARET} /> : null}
                 {p.tier && <EdgeNotches tier={p.tier} bw={0.4} d={2.8} />}
                 <StreakFlame s={p.streak} top={-8} />
+                <MiniBadge tag={p.badge} />
               </View>
             ))}
           </View>
@@ -751,6 +752,24 @@ export function DayShortcut({ card, groupId, onJump, onReported }: { card: Card;
       ) : (
         <ChevronRight size={16} color={c.mutedForeground} />
       )}
+    </View>
+  );
+}
+
+/** Kişiye verilen rozet: ismin sol üst köşesinde küçük ve hafif eğik (iyi: yeşil, latife: turuncu kesik çizgili) */
+function MiniBadge({ tag }: { tag?: BadgeTag | null }) {
+  if (!tag) return null;
+  const good = tag.kind === "GOOD";
+  return (
+    <View
+      pointerEvents="none"
+      style={[
+        { position: "absolute", top: -8, left: -6, zIndex: 1, flexDirection: "row", alignItems: "center", gap: 1.5, paddingHorizontal: 3.5, height: 11, transform: [{ rotate: "-10deg" }] },
+        good ? { backgroundColor: "#10b981", borderRadius: 99 } : { backgroundColor: "#fff7ed", borderRadius: 2, borderWidth: 0.75, borderStyle: "dashed", borderColor: "#fb923c" },
+      ]}
+    >
+      {good ? <Sparkles size={7} color="#fff" strokeWidth={3} /> : <Snail size={7} color="#c2410c" strokeWidth={3} />}
+      <Text style={{ fontFamily: good ? fonts.bold : fonts.semibold, fontSize: 7, lineHeight: 9, includeFontPadding: false, color: good ? "#fff" : "#9a3412" }}>{tag.label}</Text>
     </View>
   );
 }

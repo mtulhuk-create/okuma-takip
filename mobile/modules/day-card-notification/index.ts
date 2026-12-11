@@ -50,6 +50,12 @@ type Native = {
   setAppIcon?(name: string): void;
   setEzanData?(json: string): void;
   setEzanCard?(on: boolean): void;
+  setStickyCombined?(on: boolean): void;
+  getStickyCombined?(): boolean;
+  setDayNotify?(on: boolean): void;
+  installUpdate?(url: string, version: string): Promise<"ready" | "permission">;
+  addListener?(event: "onUpdateProgress", fn: (e: { received: number; total: number }) => void): { remove(): void };
+  setKazaNotify?(on: boolean): void;
 };
 const native = requireOptionalNativeModule<Native>("DayCardNotification");
 
@@ -84,6 +90,17 @@ export type KazaPayload = {
 export const kazaNotificationAvailable = !!native?.showKaza;
 export function showKazaNotification(p: KazaPayload) {
   native?.showKaza?.(JSON.stringify(p));
+}
+/** Sabit bildirim kapalıyken de kart verisi yerel tarafa gider (widget'lar için); bildirim gösterilmez */
+export function setDayCardNotify(on: boolean) {
+  try {
+    native?.setDayNotify?.(on);
+  } catch {}
+}
+export function setKazaNotify(on: boolean) {
+  try {
+    native?.setKazaNotify?.(on);
+  } catch {}
 }
 export function hideKazaNotification() {
   native?.hideKaza?.();
@@ -172,4 +189,26 @@ export function setEzanNativeCard(on: boolean) {
   try {
     native?.setEzanCard?.(on);
   } catch {}
+}
+
+/** Sabit kartları (bugün, ezan, kaza, kronometre) tek bildirimde birleştirir: kapalıyken özet, açılınca kartlar alt alta */
+export const stickyCombineAvailable = !!native?.setStickyCombined;
+export function getStickyCombined() {
+  try {
+    return !!native?.getStickyCombined?.();
+  } catch {
+    return false;
+  }
+}
+export function setStickyCombined(on: boolean) {
+  try {
+    native?.setStickyCombined?.(on);
+  } catch {}
+}
+
+/** Uygulama içi güncelleme (Android): APK indirilir, kurulum ekranı açılır */
+export const appUpdaterAvailable = !!native?.installUpdate;
+export function installAppUpdate(url: string, version: string, onProgress?: (received: number, total: number) => void) {
+  const sub = onProgress ? native?.addListener?.("onUpdateProgress", (e) => onProgress(e.received, e.total)) : undefined;
+  return native!.installUpdate!(url, version).finally(() => sub?.remove());
 }
