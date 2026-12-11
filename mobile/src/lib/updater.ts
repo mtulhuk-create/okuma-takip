@@ -1,6 +1,6 @@
 // Play Store'suz güncelleme:
-// 1) Sessiz güncelleme (expo-updates, kendi sunucumuz): ekran/mantık değişiklikleri arka planda iner, uygulama
-//    arka plana geçince yeni hâliyle yeniden başlar.
+// 1) Küçük güncelleme (expo-updates, dosyalar sitenin public/ota klasöründe): ekran/mantık değişiklikleri arka planda iner,
+//    "Yükle"ye basınca uygulama yeni hâliyle yeniden açılır.
 // 2) Yeni sürüm (GitHub Releases): native değişiklikler için APK; uygulama içinde "Güncelle" ile indirilip kurulur.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Application from "expo-application";
@@ -53,21 +53,26 @@ export async function snoozeAppUpdate(version: string) {
   await AsyncStorage.setItem(SNOOZE_KEY, JSON.stringify({ version, until: Date.now() + 24 * 3_600_000 })).catch(() => {});
 }
 
-let otaReady = false;
+let otaReady: { message: string } | null = null;
 
-/** Sessiz güncelleme: varsa indirir; uygulama arka plana geçince uygulanır */
-export async function fetchSilentUpdate() {
-  if (!Updates.isEnabled || __DEV__ || otaReady) return otaReady;
+/**
+ * Küçük güncelleme (ekran/mantık): varsa arka planda indirir ama uygulamaz; "Yükle" penceresi gösterilir.
+ * Kullanıcı "Sonra" derse bir sonraki açılışta kendiliğinden geçer.
+ */
+export async function fetchQuickUpdate(): Promise<{ message: string } | null> {
+  if (!Updates.isEnabled || __DEV__) return null;
+  if (otaReady) return otaReady;
   const r = await Updates.checkForUpdateAsync();
-  if (!r.isAvailable) return false;
+  if (!r.isAvailable) return null;
   const f = await Updates.fetchUpdateAsync();
-  otaReady = f.isNew;
+  if (!f.isNew) return null;
+  const meta = (f.manifest as { metadata?: { message?: string } } | undefined)?.metadata;
+  otaReady = { message: meta?.message ?? "" };
   return otaReady;
 }
 
-/** İnmiş sessiz güncelleme varsa uygulamayı yeni hâliyle yeniden başlatır (arka plandayken çağrılır) */
-export async function applySilentUpdate() {
-  if (!otaReady) return;
-  otaReady = false;
+/** "Yükle": uygulama yeni hâliyle yeniden açılır */
+export async function applyQuickUpdate() {
+  otaReady = null;
   await Updates.reloadAsync();
 }
