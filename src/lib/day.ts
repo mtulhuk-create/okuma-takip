@@ -3,11 +3,12 @@ import type { Group, Team } from "@prisma/client";
 import { linkedGroupNames } from "./book-links";
 import { getDb } from "./db";
 import { categoryOf, parseBookLogs, penaltyFor, rulesFor, teamTiers, type BookLog, type ReadUnit, type Tier } from "./rules";
+import { activeBadges, type BadgeTag } from "./badges";
 import { memberStreaks, streakTag } from "./history";
 import { periodFor } from "./schedule";
 
 /** tier: ekip hiyerarşisi çerçevesi (gruba özel) */
-export type DayPerson = { id: string; name: string; imageUrl: string | null; initial?: string; pages: number | null; required: number; unit?: ReadUnit; kefaret?: number; tier?: Tier; streak?: { n: number; full: boolean } };
+export type DayPerson = { id: string; name: string; imageUrl: string | null; initial?: string; pages: number | null; required: number; unit?: ReadUnit; kefaret?: number; tier?: Tier; streak?: { n: number; full: boolean }; badge?: BadgeTag };
 /** Kişinin süren kefaret okuması (gün kartında "Kefaret" butonu) */
 export type DayKefaret = {
   planId: string;
@@ -75,6 +76,8 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
   const tiers = teamTiers(group);
   // Seri (gruba özel, ayarda açıksa): gün kartındaki isimlerin yanında
   const streaks = dayKeys.length && group.streaksEnabled ? await memberStreaks(group, members) : null;
+  // Kişiye verilen rozet (ayarda açıksa, yalnızca grup üyelerine): isimlerin sol üstünde küçük
+  const badges = dayKeys.length && group.badgesEnabled && members.some((m) => m.userId === meId) ? await activeBadges(group) : null;
   const cards: Record<string, DayCard> = {};
   for (const dayKey of dayKeys) {
     const p = periodFor(dayKey, group);
@@ -124,9 +127,10 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
       if (!eligible && !log) continue;
       const tier = m.teamId ? tiers.get(m.teamId) : undefined;
       const streak = streakTag(streaks?.get(m.userId));
+      const badge = badges?.get(m.userId);
       // Saat hesabıyla okuyanın sayfası dakikadır (yalnızca o durumda gönderilir)
       const unit = log?.unit ?? r.readUnit;
-      const person = { id: m.user.id, name: m.user.name, imageUrl: m.user.imageUrl, initial: m.user.initial, pages: log?.pages ?? null, required: target, ...(unit === "MINUTES" ? { unit } : {}), ...(log?.kefaret ? { kefaret: log.kefaret } : {}), ...(tier ? { tier } : {}), ...(streak ? { streak } : {}) };
+      const person = { id: m.user.id, name: m.user.name, imageUrl: m.user.imageUrl, initial: m.user.initial, pages: log?.pages ?? null, required: target, ...(unit === "MINUTES" ? { unit } : {}), ...(log?.kefaret ? { kefaret: log.kefaret } : {}), ...(tier ? { tier } : {}), ...(streak ? { streak } : {}), ...(badge ? { badge } : {}) };
       if (!log) (open ? card.pending : card.none).push(person);
       else card[categoryOf(log.pages, { targetPages: target, minPages: min })].push(person);
     }
@@ -135,7 +139,7 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
     card.penaltyTotal = card.penaltyFinal ? (written.get(dayKey) ?? 0) : projected;
     // Ayrıntı kapalıysa kimin ne okuduğu gönderilmez: yalnızca bildirdi / bildirmedi
     if (group.dayDetails === false) {
-      const hide = (p: DayPerson): DayPerson => ({ id: p.id, name: p.name, imageUrl: p.imageUrl, initial: p.initial, pages: null, required: p.required, ...(p.tier ? { tier: p.tier } : {}), ...(p.streak ? { streak: p.streak } : {}) });
+      const hide = (p: DayPerson): DayPerson => ({ id: p.id, name: p.name, imageUrl: p.imageUrl, initial: p.initial, pages: null, required: p.required, ...(p.tier ? { tier: p.tier } : {}), ...(p.streak ? { streak: p.streak } : {}), ...(p.badge ? { badge: p.badge } : {}) });
       const reported = [...card.read, ...card.min, ...card.none.filter((p) => p.pages != null)].map(hide);
       const notReported = [...card.pending, ...card.none.filter((p) => p.pages == null)].map(hide);
       Object.assign(card, { read: reported, min: [], none: [], pending: notReported, simple: true });
