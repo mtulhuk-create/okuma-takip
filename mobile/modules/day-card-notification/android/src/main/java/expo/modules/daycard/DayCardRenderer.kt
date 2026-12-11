@@ -63,6 +63,12 @@ object DayCardRenderer {
       return
     }
     save(context, p)
+    if (status != null) statuses[id] = status else statuses.remove(id)
+    if (StickyGroup.isCombined(context)) {
+      nm.cancel(notificationId(id))
+      StickyGroup.refresh(context)
+      return
+    }
     val small = RemoteViews(context.packageName, R.layout.okuma_day_card_small)
     val big = RemoteViews(context.packageName, R.layout.okuma_day_card_big)
     fill(context, small, p, status, left, big = false)
@@ -96,13 +102,33 @@ object DayCardRenderer {
       // Sistem çerçevesi her sürümde: arka plan bildirim panelinin temasından gelir (Samsung temaları dahil)
       .setStyle(NotificationCompat.DecoratedCustomViewStyle())
     if (open != null) builder.setContentIntent(PendingIntent.getActivity(context, notificationId(id), open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
-    StickyGroup.apply(context, builder, StickyGroup.ORDER_DAY + id)
     try {
       nm.notify(notificationId(id), builder.build())
     } catch (_: SecurityException) {
       // Bildirim izni yok
     }
     StickyGroup.refresh(context)
+  }
+
+  // Butona basınca kısa durum metni (tek bildirimde başlıkta)
+  private val statuses = HashMap<String, String>()
+
+  /** Tek bildirimdeki sayfaları: süresi geçmemiş her grubun kartı */
+  fun pages(context: Context): List<StickyGroup.Page> {
+    val now = System.currentTimeMillis()
+    return ids(context).sorted().mapNotNull { id ->
+      val p = load(context, id) ?: return@mapNotNull null
+      val deadline = p.optLong("deadline")
+      if (deadline <= now) {
+        forget(context, id)
+        return@mapNotNull null
+      }
+      val s = segments(p)
+      val title = listOf(p.optString("title"), statuses[id] ?: "${s.getValue("kef") + s.getValue("read") + s.getValue("min")}/${s.values.sum()} okudu").filter { it.isNotEmpty() }.joinToString(" · ")
+      StickyGroup.Page("day:$id", "Bugünün kartı", title, 0xFF9B2C2C.toInt(), deadline) {
+        RemoteViews(context.packageName, R.layout.okuma_day_card_small).also { fill(context, it, p, statuses[id], deadline - System.currentTimeMillis(), big = false) }
+      }
+    }
   }
 
   private fun fill(context: Context, v: RemoteViews, p: JSONObject, status: String?, left: Long, big: Boolean) {

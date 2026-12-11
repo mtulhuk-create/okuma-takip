@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Açık tek bildirimde bir kart: küçük etiket ve kartın kapalı hâli -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingBottom="5dp">
+    <TextView android:id="@+id/sg_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false"
+      android:layout_marginBottom="2dp" android:maxLines="1" android:textSize="10sp" android:textStyle="bold" />
+    <FrameLayout android:id="@+id/sg_body" android:layout_width="match_parent" android:layout_height="wrap_content" />
+</LinearLayout>

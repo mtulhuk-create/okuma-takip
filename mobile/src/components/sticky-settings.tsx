@@ -131,7 +131,7 @@ export function StickySettings() {
             icon={Layers}
             color={c.foreground}
             title="Hepsi tek bildirimde"
-            hint="Açık kartlar tek bildirimde toplanır: kapalıyken her kartın bir satırlık özeti, dokununca kartların tamamı butonlarıyla alt alta"
+            hint="Açık kartlar tek bildirimde sayfa sayfa: ‹ › ile ezan → bugün → kronometre → kaza arasında geçilir; bildirim açılınca hepsi alt alta"
             value={p.combined}
             onChange={(v) => {
               set("combined", v);

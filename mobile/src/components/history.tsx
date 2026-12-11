@@ -70,11 +70,14 @@ export function HistoryGrid({
           const today = i === cells.length - 1;
           const Icon = ch === "r" ? CheckCheck : ch === "k" ? BookHeart : ch === "m" ? Check : ch === "n" ? X : null;
           return (
-            <View key={key} style={{ flex: 1, alignItems: "center", gap: 2 }}>
-              <Text style={{ fontFamily: fonts.semibold, fontSize: 10, color: today ? c.primary : c.mutedForeground }}>{DOW[new Date(Date.parse(key)).getUTCDay()]}</Text>
+            <View key={key} style={{ flex: 1, alignItems: "center", gap: 3 }}>
+              {/* Gün adı ve tarih tek satırda (kart daha kısa) */}
+              <Text numberOfLines={1} style={{ fontFamily: fonts.semibold, fontSize: 10, lineHeight: 13, color: today ? c.primary : c.mutedForeground }}>
+                {DOW[new Date(Date.parse(key)).getUTCDay()]} <Text style={{ fontFamily: fonts.regular }}>{Number(key.slice(8))}</Text>
+              </Text>
               <View
                 style={[
-                  { width: "100%", height: 28, borderRadius: 7, backgroundColor: color(ch), borderWidth: ch === "p" ? 1 : 0, borderColor: c.mutedForeground, alignItems: "center", justifyContent: "center" },
+                  { width: "100%", height: 24, borderRadius: 7, backgroundColor: color(ch), borderWidth: ch === "p" ? 1 : 0, borderColor: c.mutedForeground, alignItems: "center", justifyContent: "center" },
                   fr(ch),
                   today && todayRing,
                 ]}
@@ -86,7 +89,6 @@ export function HistoryGrid({
                 )}
                 {frame && fr(ch) && <EdgeNotches tier={frame} bw={today ? 2 : 0.75} />}
               </View>
-              <Text style={{ fontFamily: fonts.regular, fontSize: 10, color: c.mutedForeground }}>{Number(key.slice(8))}</Text>
             </View>
           );
         })}
@@ -368,7 +370,7 @@ export function MyHistorySection() {
   const groupRow = row && !combined ? (row as { tier?: Tier | null }) : null;
   const k = kh.data;
   return (
-    <Card style={{ gap: 8, padding: 10, opacity: (view === "read" ? isFetching : kh.isFetching) ? 0.7 : 1 }}>
+    <Card style={{ gap: 6, paddingHorizontal: 10, paddingVertical: 8, opacity: (view === "read" ? isFetching : kh.isFetching) ? 0.7 : 1 }}>
       <Row gap={6}>
         <View style={{ flex: 1, flexDirection: "row" }}>
           <RangePicker value={range} onChange={setRange} small />

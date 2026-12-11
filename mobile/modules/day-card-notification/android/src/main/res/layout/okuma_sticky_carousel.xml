@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tek bildirim, kapalı hâl (en çok 48dp): ‹ [gösterilen kart] › -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+    <TextView android:id="@+id/sg_prev" android:layout_width="24dp" android:layout_height="40dp" android:layout_marginRight="2dp" android:gravity="center"
+      android:includeFontPadding="false" android:text="‹" android:contentDescription="Önceki kart"
+      android:textAppearance="@android:style/TextAppearance.Material.Notification.Title" android:textSize="26sp" />
+    <FrameLayout android:id="@+id/sg_page" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
+    <TextView android:id="@+id/sg_next" android:layout_width="24dp" android:layout_height="40dp" android:layout_marginLeft="2dp" android:gravity="center"
+      android:includeFontPadding="false" android:text="›" android:contentDescription="Sonraki kart"
+      android:textAppearance="@android:style/TextAppearance.Material.Notification.Title" android:textSize="26sp" />
+</LinearLayout>

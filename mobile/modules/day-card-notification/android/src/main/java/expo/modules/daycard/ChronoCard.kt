@@ -74,14 +74,14 @@ object ChronoCard {
         })
       }
     }
+    if (StickyGroup.isCombined(context)) {
+      NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+      StickyGroup.refresh(context)
+      return
+    }
     val on = running(context)
     val ms = elapsed(context)
-    val v = RemoteViews(context.packageName, R.layout.okuma_chrono_card)
-    // Chronometer tabanı: çalışırken sistem sayar; duraklatıldıysa birikmiş süre donuk gösterilir
-    v.setChronometer(R.id.ch_time, SystemClock.elapsedRealtime() - ms, null, on)
-    v.setTextViewText(R.id.ch_toggle, if (on) "Durdur" else if (ms > 0) "Devam" else "Başlat")
-    v.setOnClickPendingIntent(R.id.ch_toggle, intent(context, "toggle"))
-    v.setOnClickPendingIntent(R.id.ch_reset, intent(context, "reset"))
+    val v = view(context)
 
     val icon = context.resources.getIdentifier("notification_icon", "drawable", context.packageName).takeIf { it != 0 } ?: android.R.drawable.ic_dialog_info
     val builder = NotificationCompat.Builder(context, CHANNEL)
@@ -100,13 +100,32 @@ object ChronoCard {
     context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
       builder.setContentIntent(PendingIntent.getActivity(context, NOTIFICATION_ID, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
     }
-    StickyGroup.apply(context, builder, StickyGroup.ORDER_CHRONO)
     try {
       NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build())
     } catch (_: SecurityException) {
       // Bildirim izni yok
     }
     StickyGroup.refresh(context)
+  }
+
+  private fun view(context: Context): RemoteViews {
+    val on = running(context)
+    val ms = elapsed(context)
+    val v = RemoteViews(context.packageName, R.layout.okuma_chrono_card)
+    // Chronometer tabanı: çalışırken sistem sayar; duraklatıldıysa birikmiş süre donuk gösterilir
+    v.setChronometer(R.id.ch_time, SystemClock.elapsedRealtime() - ms, null, on)
+    v.setTextViewText(R.id.ch_toggle, if (on) "Durdur" else if (ms > 0) "Devam" else "Başlat")
+    v.setOnClickPendingIntent(R.id.ch_toggle, intent(context, "toggle"))
+    v.setOnClickPendingIntent(R.id.ch_reset, intent(context, "reset"))
+    return v
+  }
+
+  /** Tek bildirimdeki sayfası (açıksa) */
+  fun page(context: Context): StickyGroup.Page? {
+    if (!isEnabled(context)) return null
+    val on = running(context)
+    val ms = elapsed(context)
+    return StickyGroup.Page("chrono", "Kronometre", if (on) "Kronometre çalışıyor" else if (ms > 0) "Kronometre duraklatıldı" else "Kronometre", 0xFF9B2C2C.toInt()) { view(context) }
   }
 
   private fun intent(context: Context, what: String): PendingIntent {

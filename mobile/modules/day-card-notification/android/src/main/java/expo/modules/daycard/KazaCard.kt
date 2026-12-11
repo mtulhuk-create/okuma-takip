@@ -50,8 +50,44 @@ object KazaCard {
 
   private fun fmt(n: Int) = NumberFormat.getIntegerInstance(Locale("tr", "TR")).format(n)
 
+  // Son durum metni (tek bildirimde başlıkta gösterilir)
+  private var lastStatus: String? = null
+
+  private fun summary(p: JSONObject): String {
+    val remaining = p.optJSONObject("remaining") ?: JSONObject()
+    val total = PRAYERS.sumOf { remaining.optInt(it) }
+    val today = p.optInt("today")
+    val goal = p.optInt("goal")
+    return "${fmt(total)} kalan · bugün ${if (goal > 0) "$today/$goal" else "$today"}${if (p.optString("mode") == "add") " · kaçırdım modu" else ""}"
+  }
+
+  private fun smallView(context: Context, p: JSONObject): RemoteViews {
+    val remaining = p.optJSONObject("remaining") ?: JSONObject()
+    val add = p.optString("mode") == "add"
+    val v = RemoteViews(context.packageName, R.layout.okuma_kaza_card_small)
+    for (k in PRAYERS) {
+      v.setTextViewText(COUNT.getValue(k), fmt(remaining.optInt(k)))
+      val label = p.optJSONObject("labels")?.optString(k)?.takeIf { it.isNotEmpty() } ?: k
+      v.setTextViewText(NAME.getValue(k), if (add) "+ $label" else label)
+      v.setOnClickPendingIntent(BUTTON.getValue(k), intent(context, k))
+    }
+    return v
+  }
+
+  /** Tek bildirimdeki sayfası (kart gösteriliyorsa) */
+  fun page(context: Context): StickyGroup.Page? {
+    val p = load(context) ?: return null
+    return StickyGroup.Page("kaza", "Kaza namazları", lastStatus ?: summary(p), PRIMARY) { smallView(context, p) }
+  }
+
   fun render(context: Context, p: JSONObject, status: String? = null) {
     save(context, p)
+    lastStatus = status
+    if (StickyGroup.isCombined(context)) {
+      NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+      StickyGroup.refresh(context)
+      return
+    }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       val nm = context.getSystemService(NotificationManager::class.java)
       if (nm.getNotificationChannel(CHANNEL) == null) {
@@ -117,7 +153,6 @@ object KazaCard {
       // Sistem çerçevesi her sürümde: arka plan bildirim panelinin temasından gelir
       .setStyle(NotificationCompat.DecoratedCustomViewStyle())
     if (open != null) builder.setContentIntent(PendingIntent.getActivity(context, NOTIFICATION_ID, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
-    StickyGroup.apply(context, builder, StickyGroup.ORDER_KAZA)
     try {
       NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build())
     } catch (_: SecurityException) {

@@ -7,6 +7,7 @@
     <receiver android:name="expo.modules.daycard.InboxReceiver" android:exported="false" />
     <receiver android:name="expo.modules.daycard.ChronoReceiver" android:exported="false" />
     <receiver android:name="expo.modules.daycard.EzanReceiver" android:exported="false" />
+    <receiver android:name="expo.modules.daycard.StickyReceiver" android:exported="false" />
     <!-- Ana ekran ezan vakti widget'ı -->
     <receiver android:name="expo.modules.daycard.EzanWidget" android:exported="true" android:label="@string/okuma_ezan_widget_label">
       <intent-filter>

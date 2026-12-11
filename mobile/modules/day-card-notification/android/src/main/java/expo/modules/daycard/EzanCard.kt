@@ -143,7 +143,22 @@ object EzanCard {
     }
   }
 
+  /** Tek bildirimdeki sayfası (kart açıksa) */
+  fun page(context: Context): StickyGroup.Page? {
+    if (!cardEnabled(context)) return null
+    val now = System.currentTimeMillis()
+    val (place, current, next) = slots(context, now)
+    return StickyGroup.Page("ezan", "Ezan vakti", if (next != null) "${LABELS[next.index]} vakti" else "Ezan vakitleri", TEAL) {
+      RemoteViews(context.packageName, R.layout.okuma_ezan_card_small).also { fill(it, place, current, next, now, widget = false, cells = false) }
+    }
+  }
+
   private fun renderCard(context: Context, place: String, current: Slot?, next: Slot?, now: Long) {
+    if (StickyGroup.isCombined(context)) {
+      NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+      StickyGroup.refresh(context)
+      return
+    }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       val nm = context.getSystemService(NotificationManager::class.java)
       if (nm.getNotificationChannel(CHANNEL) == null) {
@@ -174,7 +189,6 @@ object EzanCard {
       .setColor(TEAL)
       .setStyle(NotificationCompat.DecoratedCustomViewStyle())
       .setContentIntent(openIntent(context, NOTIFICATION_ID))
-    StickyGroup.apply(context, builder, StickyGroup.ORDER_EZAN)
     try {
       NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build())
     } catch (_: SecurityException) {

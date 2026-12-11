@@ -140,25 +140,21 @@ function StripBody({ loc }: { loc: EzanLocation }) {
   const bg = dark ? "#1d2a28" : "#eaf3f1";
   const border = dark ? "#2c3f3c" : "#cfe5e0";
   return (
-    <Pressable onPress={() => router.push("/kaza?view=vakit")} style={{ borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, gap: 7, backgroundColor: bg, borderWidth: 1, borderColor: border }}>
-      <Row gap={6}>
-        <Clock size={14} color={accent} />
-        <Text style={{ flex: 1, fontFamily: fonts.medium, fontSize: 12, color: c.mutedForeground }} numberOfLines={1}>
-          {loc.district.name === loc.city.name ? loc.city.name : `${loc.district.name}, ${loc.city.name}`} · {day.hijri}
-        </Text>
-      </Row>
-      <Row style={{ alignItems: "flex-end" }}>
+    <Pressable onPress={() => router.push("/kaza?view=vakit")} style={{ borderRadius: 14, paddingHorizontal: 11, paddingVertical: 8, gap: 6, backgroundColor: bg, borderWidth: 1, borderColor: border }}>
+      <Row gap={7}>
+        <Clock size={15} color={accent} />
         <View style={{ flex: 1 }}>
-          <Text style={{ fontFamily: fonts.regular, fontSize: 11, color: c.mutedForeground }} numberOfLines={1}>
-            {current ? `Şu an ${current.label.toLocaleLowerCase("tr")} · ` : ""}sıradaki{tomorrow ? " (yarın)" : ""}
-          </Text>
-          <Text style={{ fontFamily: fonts.bold, fontSize: 17, color: c.foreground, lineHeight: 22 }} numberOfLines={1}>
+          <Text style={{ fontFamily: fonts.bold, fontSize: 15, color: c.foreground, lineHeight: 19 }} numberOfLines={1}>
+            {tomorrow ? "Yarın " : ""}
             {next.label} {day[next.key]}
           </Text>
+          <Text style={{ fontFamily: fonts.medium, fontSize: 11, color: c.mutedForeground, lineHeight: 14 }} numberOfLines={1}>
+            {loc.district.name === loc.city.name ? loc.city.name : `${loc.district.name}, ${loc.city.name}`} · {day.hijri}
+          </Text>
         </View>
-        <Text style={{ fontFamily: fonts.bold, fontSize: 20, color: accent, fontVariant: ["tabular-nums"], lineHeight: 24 }}>
+        <Text style={{ fontFamily: fonts.bold, fontSize: 18, color: accent, fontVariant: ["tabular-nums"], lineHeight: 22 }}>
           {countdown(next.t - now)}
-          <Text style={{ fontFamily: fonts.medium, fontSize: 11, color: c.mutedForeground }}> kaldı</Text>
+          <Text style={{ fontFamily: fonts.medium, fontSize: 10.5, color: c.mutedForeground }}> kaldı</Text>
         </Text>
       </Row>
       <View style={{ height: 3, borderRadius: 2, backgroundColor: accent + "2e", overflow: "hidden" }}>
@@ -169,11 +165,11 @@ function StripBody({ loc }: { loc: EzanLocation }) {
           const isNext = p.key === next.key;
           const past = !tomorrow && timeOf(day, p.key) <= now && !isNext;
           return (
-            <View key={p.key} style={{ flex: 1, alignItems: "center", paddingVertical: 3, borderRadius: 7, backgroundColor: isNext ? accent + (dark ? "33" : "1f") : "transparent", opacity: past ? 0.5 : 1 }}>
-              <Text style={{ fontFamily: fonts.medium, fontSize: 10, color: isNext ? accent : c.mutedForeground }} numberOfLines={1}>
+            <View key={p.key} style={{ flex: 1, alignItems: "center", paddingVertical: 2, borderRadius: 7, backgroundColor: isNext ? accent + (dark ? "33" : "1f") : "transparent", opacity: past ? 0.5 : 1 }}>
+              <Text style={{ fontFamily: fonts.medium, fontSize: 9.5, lineHeight: 12, color: isNext ? accent : c.mutedForeground }} numberOfLines={1}>
                 {p.label}
               </Text>
-              <Text style={{ fontFamily: isNext ? fonts.bold : fonts.semibold, fontSize: 12, color: isNext ? accent : c.foreground, fontVariant: ["tabular-nums"] }}>{day[p.key]}</Text>
+              <Text style={{ fontFamily: isNext ? fonts.bold : fonts.semibold, fontSize: 12, lineHeight: 15, color: isNext ? accent : c.foreground, fontVariant: ["tabular-nums"] }}>{day[p.key]}</Text>
             </View>
           );
         })}
