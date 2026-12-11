@@ -133,8 +133,9 @@ object ChronoCard {
     val ms = elapsed(context)
     val v = RemoteViews(context.packageName, R.layout.okuma_chrono_widget)
     v.setChronometer(R.id.ch_time, SystemClock.elapsedRealtime() - ms, null, on)
-    v.setTextViewText(R.id.ch_toggle, if (on) "❚❚ Durdur" else if (ms > 0) "▶ Devam" else "▶ Başlat")
-    v.setTextViewText(R.id.cw_status, "Kronometre · ${statusText(context)}")
+    v.setImageViewResource(R.id.ch_toggle, if (on) R.drawable.okuma_w_pause else R.drawable.okuma_w_play)
+    v.setTextViewText(R.id.cw_status, if (on) "● Çalışıyor" else if (ms > 0) "Duraklatıldı" else "Kronometre · okuma süreni ölç")
+    if (on) v.setTextColor(R.id.cw_status, 0xFF16A34A.toInt())
     v.setOnClickPendingIntent(R.id.ch_toggle, intent(context, "toggle"))
     v.setOnClickPendingIntent(R.id.ch_reset, intent(context, "reset"))
     return v

@@ -137,8 +137,14 @@ object EzanCard {
       val isNext = k == next.index
       val isCur = current != null && current.day.optString("date") == day.optString("date") && current.index == k
       v.setInt(CELL[k], "setBackgroundResource", if (isNext) (if (widget) R.drawable.okuma_ezan_cell_w_on else R.drawable.okuma_ezan_cell_on) else 0)
-      if (!widget) {
-        v.setTextColor(CELL_LBL[k], if (isNext || isCur) TEAL else 0x99808080.toInt())
+      if (!widget) v.setTextColor(CELL_LBL[k], if (isNext || isCur) TEAL else 0x99808080.toInt())
+      else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        // Widget: sıradaki vakit vurgulu (koyu temada açık yeşil), geçmiş vakitler soluk
+        v.setColorStateList(CELL_LBL[k], "setTextColor", if (isNext) R.color.ezan_primary else R.color.okuma_muted)
+        v.setColorStateList(CELL_TIME[k], "setTextColor", if (isNext) R.color.ezan_primary else R.color.okuma_fg)
+      } else {
+        v.setTextColor(CELL_LBL[k], if (isNext) TEAL else 0xFF8A8580.toInt())
+        v.setTextColor(CELL_TIME[k], if (isNext) TEAL else 0xFF8A8580.toInt())
       }
     }
   }
@@ -205,7 +211,7 @@ object EzanCard {
     if (ids.isEmpty()) return
     val v = RemoteViews(context.packageName, R.layout.okuma_ezan_widget)
     fill(v, place, current, next, now, true)
-    v.setTextViewText(R.id.ez_head, if (next != null) "${LABELS[next.index]} vaktine kalan" else "Ezan vakitleri")
+    v.setTextViewText(R.id.ez_head, if (next != null) "kalan" else "")
     v.setOnClickPendingIntent(R.id.ez_root, openIntent(context, NOTIFICATION_ID + 1))
     AppWidgetManager.getInstance(context).updateAppWidget(ids, v)
   }

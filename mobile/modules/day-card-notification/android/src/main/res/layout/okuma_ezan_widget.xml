@@ -1,64 +1,64 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Ana ekran ezan widget'ı: yer + Hicri tarih, sıradaki vakit, geri sayım ve günün 6 vakti -->
+<!-- Ezan widget'ı (kısa, temaya uygun): yer + Hicri tarih, sıradaki vakit ve geri sayım, günün 6 vakti -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/ez_root"
   android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_vertical"
-  android:background="@drawable/okuma_ezan_widget_bg" android:padding="12dp">
-    <TextView android:id="@+id/ez_sub" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end"
-      android:textColor="#CCFFFFFF" android:textSize="11sp" />
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="bottom">
+  android:background="@drawable/okuma_card_widget_bg" android:paddingLeft="14dp" android:paddingRight="14dp" android:paddingTop="10dp" android:paddingBottom="10dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-            <TextView android:id="@+id/ez_head" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end"
-              android:textColor="#CCFFFFFF" android:textSize="11sp" />
-            <TextView android:id="@+id/ez_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end"
-              android:textColor="#FFFFFF" android:textSize="16sp" android:textStyle="bold" />
+            <TextView android:id="@+id/ez_sub" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
+              android:text="Ezan vakti" android:textColor="@color/ezan_primary" android:textSize="10.5sp" android:textStyle="bold" />
+            <TextView android:id="@+id/ez_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:includeFontPadding="false"
+              android:maxLines="1" android:ellipsize="end" android:textColor="@color/okuma_fg" android:textSize="17sp" android:textStyle="bold" />
         </LinearLayout>
-        <Chronometer android:id="@+id/ez_count" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="8dp"
-          android:includeFontPadding="false" android:maxLines="1" android:fontFeatureSettings="tnum" android:textColor="#FFFFFF"
-          android:textSize="28sp" android:textStyle="bold" />
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="8dp" android:orientation="vertical" android:gravity="end">
+            <TextView android:id="@+id/ez_head" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1"
+              android:textColor="@color/okuma_muted" android:textSize="10sp" />
+            <Chronometer android:id="@+id/ez_count" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:includeFontPadding="false"
+              android:maxLines="1" android:fontFeatureSettings="tnum" android:textColor="@color/ezan_primary" android:textSize="20sp" android:textStyle="bold" />
+        </LinearLayout>
     </LinearLayout>
-    <LinearLayout android:id="@+id/ez_cells" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
-      android:orientation="horizontal">
+    <LinearLayout android:id="@+id/ez_cells" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="horizontal">
         <LinearLayout android:id="@+id/ez_cell_0" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-          android:orientation="vertical" android:gravity="center_horizontal" android:paddingTop="4dp" android:paddingBottom="4dp">
-            <TextView android:id="@+id/ez_lbl_0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1"
-              android:text="İmsak" android:textSize="10sp" android:textColor="#CCFFFFFF" />
-            <TextView android:id="@+id/ez_time_0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1"
-              android:fontFeatureSettings="tnum" android:textColor="#FFFFFF" android:textSize="13sp" android:textStyle="bold" />
+          android:orientation="vertical" android:gravity="center_horizontal" android:paddingTop="3dp" android:paddingBottom="3dp">
+            <TextView android:id="@+id/ez_lbl_0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1"
+              android:text="İmsak" android:textColor="@color/okuma_muted" android:textSize="9.5sp" />
+            <TextView android:id="@+id/ez_time_0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:includeFontPadding="false"
+              android:maxLines="1" android:fontFeatureSettings="tnum" android:textColor="@color/okuma_fg" android:textSize="12.5sp" android:textStyle="bold" />
         </LinearLayout>
         <LinearLayout android:id="@+id/ez_cell_1" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-          android:orientation="vertical" android:gravity="center_horizontal" android:paddingTop="4dp" android:paddingBottom="4dp">
-            <TextView android:id="@+id/ez_lbl_1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1"
-              android:text="Güneş" android:textSize="10sp" android:textColor="#CCFFFFFF" />
-            <TextView android:id="@+id/ez_time_1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1"
-              android:fontFeatureSettings="tnum" android:textColor="#FFFFFF" android:textSize="13sp" android:textStyle="bold" />
+          android:orientation="vertical" android:gravity="center_horizontal" android:paddingTop="3dp" android:paddingBottom="3dp">
+            <TextView android:id="@+id/ez_lbl_1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1"
+              android:text="Güneş" android:textColor="@color/okuma_muted" android:textSize="9.5sp" />
+            <TextView android:id="@+id/ez_time_1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:includeFontPadding="false"
+              android:maxLines="1" android:fontFeatureSettings="tnum" android:textColor="@color/okuma_fg" android:textSize="12.5sp" android:textStyle="bold" />
         </LinearLayout>
         <LinearLayout android:id="@+id/ez_cell_2" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-          android:orientation="vertical" android:gravity="center_horizontal" android:paddingTop="4dp" android:paddingBottom="4dp">
-            <TextView android:id="@+id/ez_lbl_2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1"
-              android:text="Öğle" android:textSize="10sp" android:textColor="#CCFFFFFF" />
-            <TextView android:id="@+id/ez_time_2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1"
-              android:fontFeatureSettings="tnum" android:textColor="#FFFFFF" android:textSize="13sp" android:textStyle="bold" />
+          android:orientation="vertical" android:gravity="center_horizontal" android:paddingTop="3dp" android:paddingBottom="3dp">
+            <TextView android:id="@+id/ez_lbl_2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1"
+              android:text="Öğle" android:textColor="@color/okuma_muted" android:textSize="9.5sp" />
+            <TextView android:id="@+id/ez_time_2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:includeFontPadding="false"
+              android:maxLines="1" android:fontFeatureSettings="tnum" android:textColor="@color/okuma_fg" android:textSize="12.5sp" android:textStyle="bold" />
         </LinearLayout>
         <LinearLayout android:id="@+id/ez_cell_3" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-          android:orientation="vertical" android:gravity="center_horizontal" android:paddingTop="4dp" android:paddingBottom="4dp">
-            <TextView android:id="@+id/ez_lbl_3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1"
-              android:text="İkindi" android:textSize="10sp" android:textColor="#CCFFFFFF" />
-            <TextView android:id="@+id/ez_time_3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1"
-              android:fontFeatureSettings="tnum" android:textColor="#FFFFFF" android:textSize="13sp" android:textStyle="bold" />
+          android:orientation="vertical" android:gravity="center_horizontal" android:paddingTop="3dp" android:paddingBottom="3dp">
+            <TextView android:id="@+id/ez_lbl_3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1"
+              android:text="İkindi" android:textColor="@color/okuma_muted" android:textSize="9.5sp" />
+            <TextView android:id="@+id/ez_time_3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:includeFontPadding="false"
+              android:maxLines="1" android:fontFeatureSettings="tnum" android:textColor="@color/okuma_fg" android:textSize="12.5sp" android:textStyle="bold" />
         </LinearLayout>
         <LinearLayout android:id="@+id/ez_cell_4" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-          android:orientation="vertical" android:gravity="center_horizontal" android:paddingTop="4dp" android:paddingBottom="4dp">
-            <TextView android:id="@+id/ez_lbl_4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1"
-              android:text="Akşam" android:textSize="10sp" android:textColor="#CCFFFFFF" />
-            <TextView android:id="@+id/ez_time_4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1"
-              android:fontFeatureSettings="tnum" android:textColor="#FFFFFF" android:textSize="13sp" android:textStyle="bold" />
+          android:orientation="vertical" android:gravity="center_horizontal" android:paddingTop="3dp" android:paddingBottom="3dp">
+            <TextView android:id="@+id/ez_lbl_4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1"
+              android:text="Akşam" android:textColor="@color/okuma_muted" android:textSize="9.5sp" />
+            <TextView android:id="@+id/ez_time_4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:includeFontPadding="false"
+              android:maxLines="1" android:fontFeatureSettings="tnum" android:textColor="@color/okuma_fg" android:textSize="12.5sp" android:textStyle="bold" />
         </LinearLayout>
         <LinearLayout android:id="@+id/ez_cell_5" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-          android:orientation="vertical" android:gravity="center_horizontal" android:paddingTop="4dp" android:paddingBottom="4dp">
-            <TextView android:id="@+id/ez_lbl_5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1"
-              android:text="Yatsı" android:textSize="10sp" android:textColor="#CCFFFFFF" />
-            <TextView android:id="@+id/ez_time_5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1"
-              android:fontFeatureSettings="tnum" android:textColor="#FFFFFF" android:textSize="13sp" android:textStyle="bold" />
+          android:orientation="vertical" android:gravity="center_horizontal" android:paddingTop="3dp" android:paddingBottom="3dp">
+            <TextView android:id="@+id/ez_lbl_5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1"
+              android:text="Yatsı" android:textColor="@color/okuma_muted" android:textSize="9.5sp" />
+            <TextView android:id="@+id/ez_time_5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:includeFontPadding="false"
+              android:maxLines="1" android:fontFeatureSettings="tnum" android:textColor="@color/okuma_fg" android:textSize="12.5sp" android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

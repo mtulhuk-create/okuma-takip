@@ -104,9 +104,9 @@ object CardWidgets {
     runCatching {
       val p = KazaCard.load(context)
       val v = if (p != null) KazaCard.widgetView(context, p) else RemoteViews(context.packageName, R.layout.okuma_kaza_widget).apply {
-        setTextViewText(R.id.k_status, "Kaza takibi kapalı · uygulamada Namaz › Kaza")
-        setViewVisibility(R.id.km_make, View.GONE)
-        setViewVisibility(R.id.km_add, View.GONE)
+        setTextViewText(R.id.kw_total, "–")
+        setTextViewText(R.id.kw_sub, "takip kapalı · uygulamada aç")
+        setViewVisibility(R.id.kw_mode, View.GONE)
       }
       open(context, "okumatakip://kaza?view=kaza", 7102)?.let { v.setOnClickPendingIntent(R.id.wg_root, it) }
       AppWidgetManager.getInstance(context).updateAppWidget(ids, v)

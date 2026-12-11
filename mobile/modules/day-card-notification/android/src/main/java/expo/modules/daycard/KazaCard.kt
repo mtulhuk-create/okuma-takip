@@ -114,14 +114,28 @@ object KazaCard {
 
   /** Widget: açık kartın aynısı + kalan toplam ve bugünkü hedef çubuğu */
   fun widgetView(context: Context, p: JSONObject): RemoteViews {
-    val v = bigView(context, p, lastStatus, R.layout.okuma_kaza_widget)
+    val v = RemoteViews(context.packageName, R.layout.okuma_kaza_widget)
     val remaining = p.optJSONObject("remaining") ?: JSONObject()
+    val add = p.optString("mode") == "add"
+    for (k in PRAYERS) {
+      v.setTextViewText(COUNT.getValue(k), fmt(remaining.optInt(k)))
+      val label = p.optJSONObject("labels")?.optString(k)?.takeIf { it.isNotEmpty() } ?: k
+      v.setTextViewText(NAME.getValue(k), if (add) "+ $label" else label)
+      v.setOnClickPendingIntent(BUTTON.getValue(k), intent(context, k))
+    }
     v.setTextViewText(R.id.kw_total, fmt(PRAYERS.sumOf { remaining.optInt(it) }))
     val today = p.optInt("today")
     val goal = p.optInt("goal")
-    v.setTextViewText(R.id.kw_today, if (goal > 0) "Bugün $today/$goal" else "Bugün $today")
-    v.setViewVisibility(R.id.kw_bar, if (goal > 0) View.VISIBLE else View.GONE)
-    if (goal > 0) v.setProgressBar(R.id.kw_bar, goal, minOf(today, goal), false)
+    // Butona basınca kısa durum ("Sabah kılındı ✓"), yoksa bugünkü ilerleme
+    v.setTextViewText(R.id.kw_sub, lastStatus ?: "kalan · bugün ${if (goal > 0) "$today/$goal" else "$today"}")
+    // Mod düğmesi: dokununca kıldım ↔ kaçırdım
+    v.setTextViewText(R.id.kw_mode, if (add) "+ Kaçırdım" else "− Kıldım")
+    v.setInt(R.id.kw_mode, "setBackgroundResource", if (add) R.drawable.okuma_w_mode_add else R.drawable.okuma_w_mode_make)
+    v.setTextColor(R.id.kw_mode, if (add) 0xFFE11D48.toInt() else Color.WHITE)
+    v.setOnClickPendingIntent(R.id.kw_mode, intent(context, if (add) "mode_make" else "mode_add"))
+    val last = p.optString("last").takeIf { it in PRAYERS }
+    v.setViewVisibility(R.id.kw_undo, if (last != null) View.VISIBLE else View.GONE)
+    v.setOnClickPendingIntent(R.id.kw_undo, intent(context, "undo"))
     return v
   }
 
