@@ -18,8 +18,7 @@ export async function setChronoPref(on: boolean) {
 /** Kişi saat hesabıyla okuduğu bir grupta mı (ayar yalnızca o zaman görünür) */
 export const hasMinutesGroup = (me: Pick<MeResponse, "groups"> | null | undefined) => !!me?.groups.some((g) => g.rules.readUnit === "MINUTES");
 
-/** Uygulama açılınca: ayar açıksa ve saat hesaplı grup varsa kart gösterilir (süre korunur), yoksa kaldırılır */
-export async function syncChrono(me: Pick<MeResponse, "groups">) {
-  const on = (await getChronoPref()) && hasMinutesGroup(me);
-  setChronoNotification(on);
+/** Uygulama açılınca: ayar açıksa kart gösterilir (süre korunur), kapalıysa kaldırılır */
+export async function syncChrono() {
+  setChronoNotification(await getChronoPref());
 }

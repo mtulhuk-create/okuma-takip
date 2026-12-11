@@ -39,7 +39,7 @@ export function NotificationBridge() {
   useEffect(() => {
     if (!me.data?.groups) return;
     setDayCards(me.data.groups);
-    syncChrono(me.data).catch(() => {});
+    syncChrono().catch(() => {});
   }, [me.data]);
 
   // Bildirim panelindeki kaza kartı: uygulama açılınca güncel sayılar ve yeni token ile yenilenir

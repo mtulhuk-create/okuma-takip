@@ -59,6 +59,7 @@ object DayCardRenderer {
     if (left <= 0) {
       nm.cancel(notificationId(id))
       forget(context, id)
+      StickyGroup.refresh(context)
       return
     }
     save(context, p)
@@ -95,11 +96,13 @@ object DayCardRenderer {
       // Sistem çerçevesi her sürümde: arka plan bildirim panelinin temasından gelir (Samsung temaları dahil)
       .setStyle(NotificationCompat.DecoratedCustomViewStyle())
     if (open != null) builder.setContentIntent(PendingIntent.getActivity(context, notificationId(id), open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+    StickyGroup.apply(context, builder, StickyGroup.ORDER_DAY + id)
     try {
       nm.notify(notificationId(id), builder.build())
     } catch (_: SecurityException) {
       // Bildirim izni yok
     }
+    StickyGroup.refresh(context)
   }
 
   private fun fill(context: Context, v: RemoteViews, p: JSONObject, status: String?, left: Long, big: Boolean) {

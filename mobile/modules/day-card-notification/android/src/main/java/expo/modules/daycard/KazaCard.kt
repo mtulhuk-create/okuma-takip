@@ -39,9 +39,13 @@ object KazaCard {
   fun save(context: Context, p: JSONObject) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("card", p.toString()).apply()
   fun load(context: Context): JSONObject? = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("card", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
 
+  /** Kart şu an gösteriliyor mu (gizlenince kayıt silinir) */
+  fun isShown(context: Context) = load(context) != null
+
   fun hide(context: Context) {
     NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+    StickyGroup.refresh(context)
   }
 
   private fun fmt(n: Int) = NumberFormat.getIntegerInstance(Locale("tr", "TR")).format(n)
@@ -113,11 +117,13 @@ object KazaCard {
       // Sistem çerçevesi her sürümde: arka plan bildirim panelinin temasından gelir
       .setStyle(NotificationCompat.DecoratedCustomViewStyle())
     if (open != null) builder.setContentIntent(PendingIntent.getActivity(context, NOTIFICATION_ID, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+    StickyGroup.apply(context, builder, StickyGroup.ORDER_KAZA)
     try {
       NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build())
     } catch (_: SecurityException) {
       // Bildirim izni yok
     }
+    StickyGroup.refresh(context)
   }
 
   private fun intent(context: Context, what: String): PendingIntent {

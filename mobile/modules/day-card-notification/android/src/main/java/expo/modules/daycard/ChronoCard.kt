@@ -48,6 +48,7 @@ object ChronoCard {
   fun hide(context: Context) {
     NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
     prefs(context).edit().clear().apply()
+    StickyGroup.refresh(context)
   }
 
   fun onAction(context: Context, what: String) {
@@ -99,11 +100,13 @@ object ChronoCard {
     context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
       builder.setContentIntent(PendingIntent.getActivity(context, NOTIFICATION_ID, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
     }
+    StickyGroup.apply(context, builder, StickyGroup.ORDER_CHRONO)
     try {
       NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build())
     } catch (_: SecurityException) {
       // Bildirim izni yok
     }
+    StickyGroup.refresh(context)
   }
 
   private fun intent(context: Context, what: String): PendingIntent {

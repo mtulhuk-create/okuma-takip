@@ -27,6 +27,7 @@ import {
   loadEzan,
   localDate,
   PRAYERS,
+  timeOf,
   setEzanLocation,
   setEzanNotify,
   syncEzanNotifications,
@@ -119,22 +120,65 @@ export function EzanStrip() {
 }
 
 function StripBody({ loc }: { loc: EzanLocation }) {
-  const c = useColors();
   const router = useRouter();
   const fetcher = useApiFetch();
   const path = timesPath(loc.district.id);
   const q = useQuery<PrayerDay[]>({ queryKey: [path], queryFn: () => loadEzan(path, fetcher<PrayerDay[]>), staleTime: 3_600_000 });
   const now = useNow();
   if (!q.data) return null;
-  const { next } = currentAndNext(q.data, now);
+  const { current, next } = currentAndNext(q.data, now);
   if (!next) return null;
+  // Gösterilen gün: sıradaki vaktin günü (yatsıdan sonra yarının vakitleri)
+  const day = next.day;
+  const tomorrow = day.date !== localDate(now, day.tz);
+  const progress = current ? Math.min(1, Math.max(0, (now - current.t) / (next.t - current.t))) : 0;
+  const dim = "#ffffffb3";
   return (
-    <Pressable onPress={() => router.push("/kaza?view=vakit")} style={{ flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: EZAN + "14", borderWidth: 1, borderColor: EZAN + "33" }}>
-      <Clock size={15} color={EZAN} />
-      <Text style={{ flex: 1, fontFamily: fonts.medium, fontSize: 13, color: c.foreground }} numberOfLines={1}>
-        {loc.district.name} · {next.label} {next.day[next.key]}
-      </Text>
-      <Text style={{ fontFamily: fonts.semibold, fontSize: 13, color: EZAN, fontVariant: ["tabular-nums"] }}>{countdown(next.t - now)} kaldı</Text>
+    <Pressable onPress={() => router.push("/kaza?view=vakit")} style={{ borderRadius: 16, padding: 14, gap: 10, backgroundColor: EZAN, overflow: "hidden" }}>
+      {/* Süs: sağ üstte soluk büyük saat */}
+      <View pointerEvents="none" style={{ position: "absolute", right: -18, top: -18, opacity: 0.12 }}>
+        <Clock size={110} color="#fff" />
+      </View>
+      <Row gap={6}>
+        <MapPin size={13} color={dim} />
+        <Text style={{ flex: 1, fontFamily: fonts.medium, fontSize: 12, color: dim }} numberOfLines={1}>
+          {loc.district.name === loc.city.name ? loc.city.name : `${loc.district.name}, ${loc.city.name}`}
+        </Text>
+        <Text style={{ fontFamily: fonts.regular, fontSize: 11, color: dim }} numberOfLines={1}>
+          {day.hijri}
+        </Text>
+      </Row>
+      <Row style={{ alignItems: "flex-end" }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontFamily: fonts.medium, fontSize: 12, color: dim }} numberOfLines={1}>
+            {current ? `Şu an ${current.label.toLocaleLowerCase("tr")} vakti · ` : ""}sıradaki{tomorrow ? " (yarın)" : ""}
+          </Text>
+          <Text style={{ fontFamily: fonts.bold, fontSize: 22, color: "#fff", lineHeight: 28 }} numberOfLines={1}>
+            {next.label} {day[next.key]}
+          </Text>
+        </View>
+        <View style={{ alignItems: "flex-end" }}>
+          <Text style={{ fontFamily: fonts.bold, fontSize: 26, color: "#fff", fontVariant: ["tabular-nums"], lineHeight: 32 }}>{countdown(next.t - now)}</Text>
+          <Text style={{ fontFamily: fonts.medium, fontSize: 11, color: dim }}>kaldı</Text>
+        </View>
+      </Row>
+      <View style={{ height: 4, borderRadius: 2, backgroundColor: "#ffffff33", overflow: "hidden" }}>
+        <View style={{ width: `${progress * 100}%`, height: 4, backgroundColor: "#fff" }} />
+      </View>
+      <Row gap={4}>
+        {PRAYERS.map((p) => {
+          const isNext = p.key === next.key;
+          const past = !tomorrow && timeOf(day, p.key) <= now && !isNext;
+          return (
+            <View key={p.key} style={{ flex: 1, alignItems: "center", paddingVertical: 6, borderRadius: 8, backgroundColor: isNext ? "#ffffff33" : "transparent", opacity: past ? 0.55 : 1 }}>
+              <Text style={{ fontFamily: fonts.medium, fontSize: 10, color: dim }} numberOfLines={1}>
+                {p.label}
+              </Text>
+              <Text style={{ fontFamily: isNext ? fonts.bold : fonts.semibold, fontSize: 13, color: "#fff", fontVariant: ["tabular-nums"] }}>{day[p.key]}</Text>
+            </View>
+          );
+        })}
+      </Row>
     </Pressable>
   );
 }

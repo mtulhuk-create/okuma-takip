@@ -50,6 +50,8 @@ type Native = {
   setAppIcon?(name: string): void;
   setEzanData?(json: string): void;
   setEzanCard?(on: boolean): void;
+  setStickyCombined?(on: boolean): void;
+  getStickyCombined?(): boolean;
 };
 const native = requireOptionalNativeModule<Native>("DayCardNotification");
 
@@ -171,5 +173,20 @@ export function setEzanNativeData(json: string) {
 export function setEzanNativeCard(on: boolean) {
   try {
     native?.setEzanCard?.(on);
+  } catch {}
+}
+
+/** Sabit kartları (bugün, ezan, kaza, kronometre) tek bildirimde birleştirir: kapalıyken özet, açılınca kartlar alt alta */
+export const stickyCombineAvailable = !!native?.setStickyCombined;
+export function getStickyCombined() {
+  try {
+    return !!native?.getStickyCombined?.();
+  } catch {
+    return false;
+  }
+}
+export function setStickyCombined(on: boolean) {
+  try {
+    native?.setStickyCombined?.(on);
   } catch {}
 }

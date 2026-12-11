@@ -49,7 +49,11 @@ object EzanCard {
 
   fun setCardEnabled(context: Context, on: Boolean) {
     prefs(context).edit().putBoolean("card", on).apply()
-    if (on) refresh(context) else NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+    if (on) refresh(context)
+    else {
+      NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+      StickyGroup.refresh(context)
+    }
   }
 
   private fun cardEnabled(context: Context) = prefs(context).getBoolean("card", false)
@@ -170,11 +174,13 @@ object EzanCard {
       .setColor(TEAL)
       .setStyle(NotificationCompat.DecoratedCustomViewStyle())
       .setContentIntent(openIntent(context, NOTIFICATION_ID))
+    StickyGroup.apply(context, builder, StickyGroup.ORDER_EZAN)
     try {
       NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build())
     } catch (_: SecurityException) {
       // Bildirim izni yok
     }
+    StickyGroup.refresh(context)
   }
 
   private fun widgetIds(context: Context): IntArray =

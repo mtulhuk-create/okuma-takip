@@ -83,6 +83,7 @@ class DayCardBootReceiver : BroadcastReceiver() {
       runCatching { InboxPoller.arm(context) }
       runCatching { ChronoCard.render(context) }
       runCatching { EzanCard.refresh(context) }
+      runCatching { StickyGroup.refresh(context) }
     }
   }
 }

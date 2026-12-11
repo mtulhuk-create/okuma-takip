@@ -99,6 +99,15 @@ class DayCardNotificationModule : Module() {
       EzanCard.setCardEnabled(context, on)
     }
 
+    // Sabit kartları tek bildirimde birleştir (Android bildirim grubu)
+    Function("setStickyCombined") { on: Boolean ->
+      StickyGroup.setCombined(context, on)
+    }
+
+    Function("getStickyCombined") {
+      StickyGroup.isCombined(context)
+    }
+
     Function("hideKaza") {
       KazaCard.hide(context)
     }
@@ -122,6 +131,7 @@ class DayCardNotificationModule : Module() {
     Function("hide") { id: String ->
       NotificationManagerCompat.from(context).cancel(DayCardRenderer.notificationId(id))
       DayCardRenderer.forget(context, id)
+      StickyGroup.refresh(context)
     }
 
     Function("hideAll") {
@@ -130,6 +140,7 @@ class DayCardNotificationModule : Module() {
         nm.cancel(DayCardRenderer.notificationId(id))
         DayCardRenderer.forget(context, id)
       }
+      StickyGroup.refresh(context)
     }
   }
 }
