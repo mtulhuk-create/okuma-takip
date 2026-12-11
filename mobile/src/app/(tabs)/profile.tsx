@@ -2,7 +2,7 @@ import { useClerk } from "@clerk/expo";
 import * as Application from "expo-application";
 import * as Notifications from "expo-notifications";
 import { useEffect, useState } from "react";
-import { AppState, Linking, Platform, Switch, Text, View } from "react-native";
+import { AppState, Linking, Platform, Pressable, Switch, Text, View } from "react-native";
 import { AppIconPicker } from "@/components/app-icon-picker";
 import { NameSheet } from "@/components/name-sheet";
 import { Avatar, Body, Button, Card, ErrorView, H1, Loading, Muted, Row, Screen, Segmented, Stat, Title } from "@/components/ui";
@@ -21,6 +21,7 @@ import { showAlert } from "@/lib/dialog";
 import { setChronoPref } from "@/lib/chrono";
 import { StickySettings } from "@/components/sticky-settings";
 import { NagSetting } from "@/components/nag-setting";
+import { requestUpdateCheck } from "@/components/update-prompt";
 
 export default function ProfileScreen() {
   const { signOut } = useClerk();
@@ -235,6 +236,11 @@ export default function ProfileScreen() {
           ])
         }
       />
+      {!LITE && Platform.OS === "android" && (
+        <Pressable onPress={requestUpdateCheck} hitSlop={6} style={{ alignSelf: "center", paddingVertical: 4, paddingHorizontal: 12 }}>
+          <Text style={{ fontFamily: fonts.semibold, fontSize: 13, color: c.primary }}>Güncellemeleri denetle</Text>
+        </Pressable>
+      )}
       <Muted style={{ textAlign: "center" }}>
         Okuma Takip{LITE ? " Lite" : ""} v{Application.nativeApplicationVersion ?? "1.0.0"}
         {LITE ? "\nLite sürüm · eski telefonlar için, yönetici özellikleri yok" : ""}

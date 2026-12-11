@@ -53,6 +53,8 @@ type Native = {
   setStickyCombined?(on: boolean): void;
   getStickyCombined?(): boolean;
   setDayNotify?(on: boolean): void;
+  installUpdate?(url: string, version: string): Promise<"ready" | "permission">;
+  addListener?(event: "onUpdateProgress", fn: (e: { received: number; total: number }) => void): { remove(): void };
   setKazaNotify?(on: boolean): void;
 };
 const native = requireOptionalNativeModule<Native>("DayCardNotification");
@@ -202,4 +204,11 @@ export function setStickyCombined(on: boolean) {
   try {
     native?.setStickyCombined?.(on);
   } catch {}
+}
+
+/** Uygulama içi güncelleme (Android): APK indirilir, kurulum ekranı açılır */
+export const appUpdaterAvailable = !!native?.installUpdate;
+export function installAppUpdate(url: string, version: string, onProgress?: (received: number, total: number) => void) {
+  const sub = onProgress ? native?.addListener?.("onUpdateProgress", (e) => onProgress(e.received, e.total)) : undefined;
+  return native!.installUpdate!(url, version).finally(() => sub?.remove());
 }

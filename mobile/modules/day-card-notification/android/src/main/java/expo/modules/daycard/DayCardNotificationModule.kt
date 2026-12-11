@@ -17,6 +17,29 @@ class DayCardNotificationModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("DayCardNotification")
 
+    Events("onUpdateProgress")
+
+    // Uygulama içi güncelleme: "ready" (kurulum ekranı açıldı) ya da "permission" (önce izin ekranı açıldı)
+    AsyncFunction("installUpdate") { url: String, version: String, promise: Promise ->
+      val ctx = context
+      Thread {
+        try {
+          val apk = AppUpdater.download(ctx, url, version) { got, total ->
+            runCatching { sendEvent("onUpdateProgress", mapOf("received" to got.toDouble(), "total" to total.toDouble())) }
+          }
+          if (!AppUpdater.canInstall(ctx)) {
+            AppUpdater.openInstallPermission(ctx)
+            promise.resolve("permission")
+          } else {
+            AppUpdater.install(ctx, apk)
+            promise.resolve("ready")
+          }
+        } catch (e: Throwable) {
+          promise.reject("ERR_UPDATE", e.message ?: "Güncelleme indirilemedi", e)
+        }
+      }.start()
+    }
+
     Function("show") { json: String ->
       DayCardRenderer.render(context, JSONObject(json))
     }

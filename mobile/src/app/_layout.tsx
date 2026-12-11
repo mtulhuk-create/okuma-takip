@@ -17,6 +17,7 @@ import { Pressable, ScrollView, Text, useColorScheme, View } from "react-native"
 import { installCrashLogger, takeLastCrash } from "@/lib/crash";
 import { NotificationBridge } from "@/components/notification-bridge";
 import { OfflineSync } from "@/components/offline-sync";
+import { UpdatePrompt } from "@/components/update-prompt";
 import { CLERK_PUBLISHABLE_KEY } from "@/lib/config";
 import { fonts, useColors } from "@/lib/theme";
 import { loadThemePref } from "@/lib/theme-pref";
@@ -118,6 +119,7 @@ function Navigation() {
       <StatusBar style={scheme === "dark" ? "light" : "dark"} />
       {isSignedIn && <NotificationBridge />}
       {isSignedIn && <OfflineSync />}
+      <UpdatePrompt />
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: c.background },

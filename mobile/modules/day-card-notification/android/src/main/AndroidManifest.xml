@@ -1,6 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <!-- Uygulama içi güncelleme: yeni sürümün kurulum ekranını açabilmek için -->
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
   <application>
+    <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.okuma.updates" android:exported="false" android:grantUriPermissions="true">
+      <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/okuma_update_paths" />
+    </provider>
     <receiver android:name="expo.modules.daycard.DayCardReceiver" android:exported="false" />
     <receiver android:name="expo.modules.daycard.DayCardAlarmReceiver" android:exported="false" />
     <receiver android:name="expo.modules.daycard.KazaReceiver" android:exported="false" />
