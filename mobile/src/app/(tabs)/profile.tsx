@@ -20,6 +20,7 @@ import { formatMinutes, type ProfileResponse } from "@/lib/types";
 import { showAlert } from "@/lib/dialog";
 import { setChronoPref } from "@/lib/chrono";
 import { StickySettings } from "@/components/sticky-settings";
+import { NagSetting } from "@/components/nag-setting";
 
 export default function ProfileScreen() {
   const { signOut } = useClerk();
@@ -159,6 +160,7 @@ export default function ProfileScreen() {
             />
           </Row>
         )}
+        {perm?.notif && <NagSetting />}
         {perm?.notif && Platform.OS === "android" && (
           // Samsung vb. pil tasarrufu uygulamayı uyutursa hatırlatmalar gecikir ya da hiç gelmez
           <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: c.border, paddingTop: 10 }}>
