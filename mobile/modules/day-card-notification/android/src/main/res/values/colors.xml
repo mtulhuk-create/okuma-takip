@@ -41,4 +41,5 @@
   <color name="chrono_primary">#9B2C2C</color>
   <!-- Ezan vakti kartı -->
   <color name="ezan_primary">#0F766E</color>
+  <color name="okuma_widget_bg">#FFFFFF</color>
 </resources>

@@ -3,7 +3,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { CloudSun, Moon, MoonStar, Sun, Sunrise, Sunset, type LucideIcon } from "lucide-react-native";
 import { API_URL } from "./config";
 import { LITE } from "./variant";
-import { hideKazaNotification, kazaNotificationAvailable, showKazaNotification } from "../../modules/day-card-notification";
+import { hideKazaNotification, kazaNotificationAvailable, setKazaNotify, showKazaNotification } from "../../modules/day-card-notification";
 
 export const PRAYERS = ["sabah", "ogle", "ikindi", "aksam", "yatsi", "vitir"] as const;
 export type Prayer = (typeof PRAYERS)[number];
@@ -91,10 +91,12 @@ export async function setKazaStickyPref(on: boolean) {
 export async function syncKazaCard(s: KazaState | undefined) {
   if (!s || !kazaNotificationAvailable) return;
   const on = await getKazaStickyPref();
-  if (!on || !s.enabled || !s.token) {
+  if (!s.enabled || !s.token) {
     hideKazaNotification();
     return;
   }
+  // Ayar kapalıyken de veri gider (widget); yalnızca bildirim gösterilmez
+  setKazaNotify(on);
   showKazaNotification({
     token: s.token,
     apiUrl: API_URL,

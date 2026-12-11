@@ -9,7 +9,7 @@ import { API_URL } from "./config";
 import { enqueue } from "./offline";
 import { LITE } from "./variant";
 import { formatAmount, type DayCard } from "./types";
-import { dayCardNotificationAvailable, hideDayCardNotification, scheduleDayCardNotificationsJson, showDayCardNotification, type DayCardPayload } from "../../modules/day-card-notification";
+import { dayCardNotificationAvailable, hideDayCardNotification, scheduleDayCardNotificationsJson, setDayCardNotify, showDayCardNotification, type DayCardPayload } from "../../modules/day-card-notification";
 
 export const REPORT_CATEGORY = "REPORT";
 /** Son çağrı: süre bitmeden 10 dakika önce tek hatırlatma (eskiden her dakika geliyordu, kalabalık yapıyordu) */
@@ -194,6 +194,8 @@ export async function showTodaySticky(data: Schedule) {
   const now = Date.now();
   const presented = await Notifications.getPresentedNotificationsAsync().catch(() => []);
   if (dayCardNotificationAvailable) {
+    // Ayar kapalıyken de kart verisi gider (ana ekran / kilit ekranı widget'ı); yalnızca bildirim gösterilmez
+    setDayCardNotify(on);
     for (const g of data.groups) {
       const p = g.periods.find((x) => new Date(x.start).getTime() <= now && new Date(x.deadline).getTime() > now);
       // Aynı günün basit sabit bildirimi (gün başı) varsa kaldır: tek kart kalsın
@@ -201,13 +203,11 @@ export async function showTodaySticky(data: Schedule) {
         const d = n.request.content.data as Partial<ReportData> | undefined;
         if (d?.groupId === g.groupId && (d.sticky || n.request.identifier === `today-${g.groupId}`)) await Notifications.dismissNotificationAsync(n.request.identifier).catch(() => {});
       }
-      if (on && p) showDayCardNotification(dayCardPayload(g, p));
+      if (p) showDayCardNotification(dayCardPayload(g, p));
       else hideDayCardNotification(g.groupId);
     }
     // Sonraki günlerin kartları gün başında sistem alarmıyla, uygulama açılmadan gösterilir
-    const next = on
-      ? data.groups.flatMap((g) => g.periods.filter((x) => new Date(x.start).getTime() > now).map((x) => ({ ...dayCardPayload(g, x), start: new Date(x.start).getTime() })))
-      : [];
+    const next = data.groups.flatMap((g) => g.periods.filter((x) => new Date(x.start).getTime() > now).map((x) => ({ ...dayCardPayload(g, x), start: new Date(x.start).getTime() })));
     // Plan değişmediyse alarmlara dokunulmaz (eski cihazlarda gereksiz sistem çağrısı olmasın)
     const json = JSON.stringify(next);
     if (json !== lastNativePlan) {

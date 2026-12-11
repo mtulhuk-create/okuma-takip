@@ -68,6 +68,7 @@ export function StickySettings() {
         <Title>Sabit bildirimler</Title>
       </Row>
       <Muted>Bildirim panelinde ve kilit ekranında sürekli duran kartlar. İstediğini aç; hepsini tek bildirimde de toplayabilirsin.</Muted>
+      <Muted style={{ fontSize: 12 }}>Widget olarak da var (ezan, bugünün kartı, kaza, kronometre): ana ekranda boş yere basılı tut › Widget&apos;lar › Okuma Takip. Kilit ekranı widget&apos;ı destekleyen telefonlarda oraya da eklenebilir.</Muted>
       <View>
         <Item
           icon={BookOpen}
@@ -131,7 +132,7 @@ export function StickySettings() {
             icon={Layers}
             color={c.foreground}
             title="Hepsi tek bildirimde"
-            hint="Açık kartlar tek bildirimde sayfa sayfa: ‹ › ile ezan → bugün → kronometre → kaza arasında geçilir; bildirim açılınca hepsi alt alta"
+            hint="Açık kartlar tek bildirimde sayfa sayfa: ‹ › ile ezan → bugün → kronometre → kaza arasında geçilir (30 sn sonra ilk karta döner); bildirim açılınca hepsi alt alta"
             value={p.combined}
             onChange={(v) => {
               set("combined", v);

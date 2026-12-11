@@ -15,6 +15,25 @@
       </intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/okuma_ezan_widget_info" />
     </receiver>
+    <!-- Sabit kart widget'ları (ana ekran / kilit ekranı) -->
+    <receiver android:name="expo.modules.daycard.DayWidget" android:exported="true" android:label="@string/okuma_day_widget_label">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/okuma_day_widget_info" />
+    </receiver>
+    <receiver android:name="expo.modules.daycard.KazaWidget" android:exported="true" android:label="@string/okuma_kaza_widget_label">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/okuma_kaza_widget_info" />
+    </receiver>
+    <receiver android:name="expo.modules.daycard.ChronoWidget" android:exported="true" android:label="@string/okuma_chrono_widget_label">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/okuma_chrono_widget_info" />
+    </receiver>
     <!-- Anlık bildirim: expo-notifications'ın servisi -1 önceliklidir, mesajlar buraya gelir -->
     <service android:name="expo.modules.daycard.PushService" android:exported="false">
       <intent-filter>

@@ -10,7 +10,8 @@ import { pushActive, registerPushDevice } from "@/lib/push";
 import { syncChrono } from "@/lib/chrono";
 import { LITE } from "@/lib/variant";
 import { getEzanLocation, getEzanNotify, loadEzan, syncEzanNative, syncEzanNotifications, timesPath, type PrayerDay } from "@/lib/ezan";
-import { getKazaStickyPref, syncKazaCard, type KazaState } from "@/lib/kaza";
+import { syncKazaCard, type KazaState } from "@/lib/kaza";
+import { kazaNotificationAvailable } from "../../modules/day-card-notification";
 import { exactAlarmsAllowed, handleReportAction, requestExactAlarms, setupNotifications, syncSchedule, type ReportData, SCHEDULE_PATH, setDayCards } from "@/lib/notifications";
 import { fonts, useColors } from "@/lib/theme";
 import type { MeResponse } from "@/lib/types";
@@ -45,8 +46,10 @@ export function NotificationBridge() {
   // Bildirim panelindeki kaza kartı: uygulama açılınca güncel sayılar ve yeni token ile yenilenir
   useEffect(() => {
     // Önbellekteki aynı sorgu kullanılır (Bugün sayfası da aynı veriyi istiyor: tek istek)
-    getKazaStickyPref()
-      .then(async (on) => (on ? syncKazaCard(await qc.fetchQuery({ queryKey: ["/api/m/kaza"], queryFn: () => fetcher<KazaState>("/api/m/kaza"), staleTime: 15_000 })) : undefined))
+    // Kart kapalıyken de veri tazelenir: kaza widget'ı kullanır
+    if (!kazaNotificationAvailable) return;
+    qc.fetchQuery({ queryKey: ["/api/m/kaza"], queryFn: () => fetcher<KazaState>("/api/m/kaza"), staleTime: 15_000 })
+      .then(syncKazaCard)
       .catch(() => {});
   }, [fetcher, qc]);
 

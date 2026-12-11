@@ -52,6 +52,8 @@ type Native = {
   setEzanCard?(on: boolean): void;
   setStickyCombined?(on: boolean): void;
   getStickyCombined?(): boolean;
+  setDayNotify?(on: boolean): void;
+  setKazaNotify?(on: boolean): void;
 };
 const native = requireOptionalNativeModule<Native>("DayCardNotification");
 
@@ -86,6 +88,17 @@ export type KazaPayload = {
 export const kazaNotificationAvailable = !!native?.showKaza;
 export function showKazaNotification(p: KazaPayload) {
   native?.showKaza?.(JSON.stringify(p));
+}
+/** Sabit bildirim kapalıyken de kart verisi yerel tarafa gider (widget'lar için); bildirim gösterilmez */
+export function setDayCardNotify(on: boolean) {
+  try {
+    native?.setDayNotify?.(on);
+  } catch {}
+}
+export function setKazaNotify(on: boolean) {
+  try {
+    native?.setKazaNotify?.(on);
+  } catch {}
 }
 export function hideKazaNotification() {
   native?.hideKaza?.();

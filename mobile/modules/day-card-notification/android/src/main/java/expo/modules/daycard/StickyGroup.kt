@@ -15,7 +15,7 @@ import androidx.core.app.NotificationManagerCompat
 
 /**
  * Sabit kartları (ezan, bugünün kartı, kronometre, kaza) tek bildirimde birleştirir (ayardan açılır, varsayılan kapalı).
- * Kapalı hâlde kartlar sayfa sayfa gösterilir (‹ › ile geçilir, sıra: ezan → gün → kronometre → kaza);
+ * Kapalı hâlde kartlar sayfa sayfa gösterilir (‹ › ile geçilir, sıra: ezan → gün → kronometre → kaza; 30 sn sonra ilk karta döner);
  * bildirim açılınca (dokununca ya da aşağı çekince) en çok 4 kart alt alta, butonlarıyla birlikte görünür.
  * Birleşik modda kartlar kendi bildirimlerini göstermez, yalnızca bu bildirimi yeniler.
  */
@@ -25,6 +25,10 @@ object StickyGroup {
   const val SUMMARY_ID = 6990
   const val ACTION_PAGE = "expo.modules.daycard.STICKY_PAGE"
   const val ACTION_REFRESH = "expo.modules.daycard.STICKY_REFRESH"
+  const val ACTION_RESET = "expo.modules.daycard.STICKY_RESET"
+  const val ACTION_WIDGETS = "expo.modules.daycard.WIDGETS_REFRESH"
+  /** Ok ile kart değiştirildikten bu kadar sonra ilk karta (varsayılan) dönülür */
+  private const val RESET_MS = 30_000L
   private const val MAX_LIST = 4
 
   /** Bir sayfa: kartın kapalı hâli (her çizimde yeniden kurulur) */
@@ -76,6 +80,29 @@ object StickyGroup {
     val next = ((cur + delta) % list.size + list.size) % list.size
     prefs(context).edit().putString("page", list[next].key).apply()
     refresh(context)
+    // Android bildirim panelinin kapandığını uygulamaya bildirmez: son dokunuştan 30 sn sonra ilk karta dönülür
+    val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    val pi = resetIntent(context)
+    am.cancel(pi)
+    val at = System.currentTimeMillis() + RESET_MS
+    try {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+      else am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+    } catch (_: SecurityException) {
+      am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+    }
+  }
+
+  /** İlk karta (ezan; kapalıysa sıradaki açık kart) dön */
+  fun reset(context: Context) {
+    if (prefs(context).getString("page", null) == null) return
+    prefs(context).edit().remove("page").apply()
+    refresh(context)
+  }
+
+  private fun resetIntent(context: Context): PendingIntent {
+    val i = Intent(context, StickyReceiver::class.java).setAction(ACTION_RESET)
+    return PendingIntent.getBroadcast(context, "sticky-reset".hashCode(), i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
   }
 
   /** Tek bildirimi yeniden çizer: birleşik mod kapalıysa ya da kart yoksa kaldırır */
@@ -120,8 +147,10 @@ object StickyGroup {
     // Açık hâl: en çok 4 kart alt alta (gösterilen kart başta değil, sabit sırada)
     val big = RemoteViews(context.packageName, R.layout.okuma_sticky_list)
     big.removeAllViews(R.id.sg_list)
-    for (p in list.take(MAX_LIST)) {
+    for ((i, p) in list.take(MAX_LIST).withIndex()) {
       val item = RemoteViews(context.packageName, R.layout.okuma_sticky_item)
+      // Kartlar arasında ince çizgi (ilk kartın üstünde yok)
+      if (i == 0) item.setViewVisibility(R.id.sg_divider, android.view.View.GONE)
       item.setTextViewText(R.id.sg_label, p.label)
       item.setTextColor(R.id.sg_label, p.color)
       item.removeAllViews(R.id.sg_body)
@@ -179,6 +208,8 @@ class StickyReceiver : BroadcastReceiver() {
     when (intent.action) {
       StickyGroup.ACTION_PAGE -> runCatching { StickyGroup.move(context, intent.getIntExtra("delta", 1)) }
       StickyGroup.ACTION_REFRESH -> runCatching { StickyGroup.refresh(context) }
+      StickyGroup.ACTION_RESET -> runCatching { StickyGroup.reset(context) }
+      StickyGroup.ACTION_WIDGETS -> runCatching { CardWidgets.updateDay(context) }
     }
   }
 }

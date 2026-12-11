@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kart widget'larının zemini: açık/koyu temaya göre (values-night) -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+  <solid android:color="@color/okuma_widget_bg" />
+  <corners android:radius="20dp" />
+</shape>

@@ -108,6 +108,17 @@ class DayCardNotificationModule : Module() {
       StickyGroup.isCombined(context)
     }
 
+    // Sabit bildirim kapalıyken kart verisi yine gelir (widget için); bildirim gösterilmez
+    Function("setDayNotify") { on: Boolean ->
+      DayCardRenderer.setNotify(context, on)
+      StickyGroup.refresh(context)
+    }
+
+    Function("setKazaNotify") { on: Boolean ->
+      KazaCard.setNotify(context, on)
+      StickyGroup.refresh(context)
+    }
+
     Function("hideKaza") {
       KazaCard.hide(context)
     }
@@ -132,6 +143,7 @@ class DayCardNotificationModule : Module() {
       NotificationManagerCompat.from(context).cancel(DayCardRenderer.notificationId(id))
       DayCardRenderer.forget(context, id)
       StickyGroup.refresh(context)
+      CardWidgets.updateDay(context)
     }
 
     Function("hideAll") {
@@ -141,6 +153,7 @@ class DayCardNotificationModule : Module() {
         DayCardRenderer.forget(context, id)
       }
       StickyGroup.refresh(context)
+      CardWidgets.updateDay(context)
     }
   }
 }

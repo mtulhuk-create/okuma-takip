@@ -84,6 +84,7 @@ class DayCardBootReceiver : BroadcastReceiver() {
       runCatching { ChronoCard.render(context) }
       runCatching { EzanCard.refresh(context) }
       runCatching { StickyGroup.refresh(context) }
+      runCatching { CardWidgets.updateAll(context) }
     }
   }
 }

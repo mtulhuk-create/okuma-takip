@@ -39,6 +39,16 @@ object KazaCard {
   fun save(context: Context, p: JSONObject) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("card", p.toString()).apply()
   fun load(context: Context): JSONObject? = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("card", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
 
+  private fun cfg(context: Context) = context.getSharedPreferences("okuma_kaza_cfg", Context.MODE_PRIVATE)
+
+  /** Sabit bildirim açık mı (kapalıyken veri yine tutulur: widget kullanır) */
+  fun notifyOn(context: Context) = cfg(context).getBoolean("notify", true)
+
+  fun setNotify(context: Context, on: Boolean) {
+    cfg(context).edit().putBoolean("notify", on).apply()
+    if (!on) NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+  }
+
   /** Kart şu an gösteriliyor mu (gizlenince kayıt silinir) */
   fun isShown(context: Context) = load(context) != null
 
@@ -46,6 +56,7 @@ object KazaCard {
     NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
     StickyGroup.refresh(context)
+    CardWidgets.updateKaza(context)
   }
 
   private fun fmt(n: Int) = NumberFormat.getIntegerInstance(Locale("tr", "TR")).format(n)
@@ -74,8 +85,36 @@ object KazaCard {
     return v
   }
 
+  /** Açık kart: vakit butonları, kıldım/kaçırdım modu, durum ve geri al (widget'ta da kullanılır) */
+  fun bigView(context: Context, p: JSONObject, status: String?): RemoteViews {
+    val remaining = p.optJSONObject("remaining") ?: JSONObject()
+    val add = p.optString("mode") == "add"
+    val big = RemoteViews(context.packageName, R.layout.okuma_kaza_card)
+    for (k in PRAYERS) {
+      big.setTextViewText(COUNT.getValue(k), fmt(remaining.optInt(k)))
+      // Kaçırdım modunda vakit adının başında "+"
+      val label = p.optJSONObject("labels")?.optString(k)?.takeIf { it.isNotEmpty() } ?: k
+      big.setTextViewText(NAME.getValue(k), if (add) "+ $label" else label)
+      big.setOnClickPendingIntent(BUTTON.getValue(k), intent(context, k))
+    }
+    // Mod seçimi: − Kıldım (kalandan düşer) / + Kaçırdım (kazaya ekler)
+    big.setInt(R.id.km_make, "setBackgroundResource", if (add) R.drawable.okuma_kaza_mode else R.drawable.okuma_kaza_mode_on)
+    big.setInt(R.id.km_add, "setBackgroundResource", if (add) R.drawable.okuma_kaza_mode_on else R.drawable.okuma_kaza_mode)
+    big.setTextColor(R.id.km_make, if (add) PRIMARY else Color.WHITE)
+    big.setTextColor(R.id.km_add, if (add) Color.WHITE else PRIMARY)
+    big.setOnClickPendingIntent(R.id.km_make, intent(context, "mode_make"))
+    big.setOnClickPendingIntent(R.id.km_add, intent(context, "mode_add"))
+    big.setTextViewText(R.id.k_status, status ?: if (add) "Kaçırdığın vakte dokun" else "Kıldığın vakte dokun")
+    // Son işlem geri alınabilir
+    val last = p.optString("last").takeIf { it in PRAYERS }
+    big.setViewVisibility(R.id.k_undo, if (last != null) View.VISIBLE else View.GONE)
+    big.setOnClickPendingIntent(R.id.k_undo, intent(context, "undo"))
+    return big
+  }
+
   /** Tek bildirimdeki sayfası (kart gösteriliyorsa) */
   fun page(context: Context): StickyGroup.Page? {
+    if (!notifyOn(context)) return null
     val p = load(context) ?: return null
     return StickyGroup.Page("kaza", "Kaza namazları", lastStatus ?: summary(p), PRIMARY) { smallView(context, p) }
   }
@@ -83,7 +122,8 @@ object KazaCard {
   fun render(context: Context, p: JSONObject, status: String? = null) {
     save(context, p)
     lastStatus = status
-    if (StickyGroup.isCombined(context)) {
+    CardWidgets.updateKaza(context)
+    if (!notifyOn(context) || StickyGroup.isCombined(context)) {
       NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
       StickyGroup.refresh(context)
       return
@@ -100,35 +140,9 @@ object KazaCard {
         })
       }
     }
-    val remaining = p.optJSONObject("remaining") ?: JSONObject()
-    val total = PRAYERS.sumOf { remaining.optInt(it) }
-    val today = p.optInt("today")
-    val goal = p.optInt("goal")
-    val add = p.optString("mode") == "add"
-    val small = RemoteViews(context.packageName, R.layout.okuma_kaza_card_small)
-    val big = RemoteViews(context.packageName, R.layout.okuma_kaza_card)
-    for (v in listOf(small, big)) {
-      for (k in PRAYERS) {
-        v.setTextViewText(COUNT.getValue(k), fmt(remaining.optInt(k)))
-        // Kaçırdım modunda vakit adının başında "+"
-        val label = p.optJSONObject("labels")?.optString(k)?.takeIf { it.isNotEmpty() } ?: k
-        v.setTextViewText(NAME.getValue(k), if (add) "+ $label" else label)
-        v.setOnClickPendingIntent(BUTTON.getValue(k), intent(context, k))
-      }
-    }
-    // Mod seçimi: − Kıldım (kalandan düşer) / + Kaçırdım (kazaya ekler)
-    big.setInt(R.id.km_make, "setBackgroundResource", if (add) R.drawable.okuma_kaza_mode else R.drawable.okuma_kaza_mode_on)
-    big.setInt(R.id.km_add, "setBackgroundResource", if (add) R.drawable.okuma_kaza_mode_on else R.drawable.okuma_kaza_mode)
-    big.setTextColor(R.id.km_make, if (add) PRIMARY else Color.WHITE)
-    big.setTextColor(R.id.km_add, if (add) Color.WHITE else PRIMARY)
-    big.setOnClickPendingIntent(R.id.km_make, intent(context, "mode_make"))
-    big.setOnClickPendingIntent(R.id.km_add, intent(context, "mode_add"))
-    big.setTextViewText(R.id.k_status, status ?: if (add) "Kaçırdığın vakte dokun" else "Kıldığın vakte dokun")
-    // Son işlem geri alınabilir
-    val last = p.optString("last").takeIf { it in PRAYERS }
-    big.setViewVisibility(R.id.k_undo, if (last != null) View.VISIBLE else View.GONE)
-    big.setOnClickPendingIntent(R.id.k_undo, intent(context, "undo"))
-    val summary = "${fmt(total)} kalan · bugün ${if (goal > 0) "$today/$goal" else "$today"}${if (add) " · kaçırdım modu" else ""}"
+    val small = smallView(context, p)
+    val big = bigView(context, p, status)
+    val summary = summary(p)
 
     val icon = context.resources.getIdentifier("notification_icon", "drawable", context.packageName).takeIf { it != 0 } ?: android.R.drawable.ic_dialog_info
     val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {

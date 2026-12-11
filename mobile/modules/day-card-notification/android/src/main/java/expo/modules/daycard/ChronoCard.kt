@@ -49,6 +49,12 @@ object ChronoCard {
     NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
     prefs(context).edit().clear().apply()
     StickyGroup.refresh(context)
+    CardWidgets.updateChrono(context)
+  }
+
+  fun statusText(context: Context): String {
+    val ms = elapsed(context)
+    return if (running(context)) "Çalışıyor" else if (ms > 0) "Duraklatıldı" else "Okuma süreni ölç"
   }
 
   fun onAction(context: Context, what: String) {
@@ -62,6 +68,7 @@ object ChronoCard {
   }
 
   fun render(context: Context) {
+    CardWidgets.updateChrono(context)
     if (!isEnabled(context)) return
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       val nm = context.getSystemService(NotificationManager::class.java)
@@ -108,7 +115,7 @@ object ChronoCard {
     StickyGroup.refresh(context)
   }
 
-  private fun view(context: Context): RemoteViews {
+  fun view(context: Context): RemoteViews {
     val on = running(context)
     val ms = elapsed(context)
     val v = RemoteViews(context.packageName, R.layout.okuma_chrono_card)
