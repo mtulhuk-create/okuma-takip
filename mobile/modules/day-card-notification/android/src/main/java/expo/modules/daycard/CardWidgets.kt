@@ -43,19 +43,18 @@ object CardWidgets {
     return PendingIntent.getActivity(context, code, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
   }
 
-  private fun frame(context: Context, label: String, color: Int): RemoteViews {
-    val v = RemoteViews(context.packageName, R.layout.okuma_card_widget)
-    v.setTextViewText(R.id.wg_label, label)
-    v.setTextColor(R.id.wg_label, color)
-    v.removeAllViews(R.id.wg_body)
-    v.setViewVisibility(R.id.wg_count, View.GONE)
-    return v
+  private fun countdown(v: RemoteViews, id: Int, at: Long, format: String) {
+    v.setViewVisibility(id, View.VISIBLE)
+    v.setChronometer(id, SystemClock.elapsedRealtime() + (at - System.currentTimeMillis()), format, true)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) v.setChronometerCountDown(id, true)
   }
 
-  private fun empty(v: RemoteViews, text: String) {
-    v.setViewVisibility(R.id.wg_body, View.GONE)
-    v.setViewVisibility(R.id.wg_empty, View.VISIBLE)
-    v.setTextViewText(R.id.wg_empty, text)
+  /** Gün açılınca / kapanınca widget kendini tazeler */
+  private fun armDay(context: Context, at: Long) {
+    val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    val pi = PendingIntent.getBroadcast(context, "widgets-day".hashCode(), Intent(context, StickyReceiver::class.java).setAction(StickyGroup.ACTION_WIDGETS), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    am.cancel(pi)
+    runCatching { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at + 1000, pi) }
   }
 
   fun updateDay(context: Context) {
@@ -63,22 +62,37 @@ object CardWidgets {
     if (ids.isEmpty()) return
     runCatching {
       val p = DayCardRenderer.widgetCard(context)
-      val v = frame(context, "Bugünün kartı", 0xFF9B2C2C.toInt())
+      val v = RemoteViews(context.packageName, R.layout.okuma_day_widget)
+      v.removeAllViews(R.id.wg_body)
       if (p == null) {
-        empty(v, "Şu an açık okuma günü yok")
+        // Açık gün yok: sıradaki gün ve açılmasına kalan süre
+        v.setViewVisibility(R.id.wg_body, View.GONE)
+        v.setViewVisibility(R.id.wg_count, View.GONE)
+        v.setViewVisibility(R.id.dw_empty, View.VISIBLE)
+        val next = DayCardScheduler.next(context)
+        if (next != null) {
+          v.setTextViewText(R.id.dw_title, next.optString("title").ifEmpty { "Okuma Takip" })
+          v.setTextViewText(R.id.wg_empty, "Şu an açık okuma günü yok. Sıradaki gün:")
+          countdown(v, R.id.dw_next, next.optLong("start"), "%s sonra açılır")
+          armDay(context, next.optLong("start"))
+        } else {
+          v.setTextViewText(R.id.dw_title, "Okuma Takip")
+          v.setTextViewText(R.id.wg_empty, "Şu an açık okuma günü yok. Uygulamayı açınca kartlar güncellenir.")
+          v.setViewVisibility(R.id.dw_next, View.GONE)
+        }
         open(context, "okumatakip://", 7101)?.let { v.setOnClickPendingIntent(R.id.wg_root, it) }
       } else {
+        val id = p.optString("id")
         val deadline = p.optLong("deadline")
-        v.setViewVisibility(R.id.wg_count, View.VISIBLE)
-        v.setChronometer(R.id.wg_count, SystemClock.elapsedRealtime() + (deadline - System.currentTimeMillis()), null, true)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) v.setChronometerCountDown(R.id.wg_count, true)
+        v.setViewVisibility(R.id.dw_empty, View.GONE)
+        v.setTextViewText(R.id.dw_title, p.optString("title"))
+        countdown(v, R.id.wg_count, deadline, "%s")
         v.addView(R.id.wg_body, DayCardRenderer.widgetView(context, p))
-        open(context, "okumatakip://group/${p.optString("id")}", 7101)?.let { v.setOnClickPendingIntent(R.id.wg_root, it) }
-        // Gün kapanınca widget sıradaki karta / boş hâle geçsin
-        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val pi = PendingIntent.getBroadcast(context, "widgets-day".hashCode(), Intent(context, StickyReceiver::class.java).setAction(StickyGroup.ACTION_WIDGETS), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        am.cancel(pi)
-        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, deadline + 1000, pi)
+        val status = DayCardRenderer.statusOf(id)
+        v.setViewVisibility(R.id.dw_status, if (status != null) View.VISIBLE else View.GONE)
+        if (status != null) v.setTextViewText(R.id.dw_status, status)
+        open(context, "okumatakip://group/$id", 7101)?.let { v.setOnClickPendingIntent(R.id.wg_root, it) }
+        armDay(context, deadline)
       }
       AppWidgetManager.getInstance(context).updateAppWidget(ids, v)
     }
@@ -89,12 +103,10 @@ object CardWidgets {
     if (ids.isEmpty()) return
     runCatching {
       val p = KazaCard.load(context)
-      val v = frame(context, "Namaz kaza", 0xFF4F46E5.toInt())
-      if (p == null) empty(v, "Kaza takibi kapalı: uygulamada Namaz › Kaza'dan aç")
-      else {
-        val body = KazaCard.bigView(context, p, null)
-        tint(context, body, listOf(R.id.kc_sabah, R.id.kc_ogle, R.id.kc_ikindi, R.id.kc_aksam, R.id.kc_yatsi, R.id.kc_vitir), listOf(R.id.k_status, R.id.k_undo))
-        v.addView(R.id.wg_body, body)
+      val v = if (p != null) KazaCard.widgetView(context, p) else RemoteViews(context.packageName, R.layout.okuma_kaza_widget).apply {
+        setTextViewText(R.id.k_status, "Kaza takibi kapalı · uygulamada Namaz › Kaza")
+        setViewVisibility(R.id.km_make, View.GONE)
+        setViewVisibility(R.id.km_add, View.GONE)
       }
       open(context, "okumatakip://kaza?view=kaza", 7102)?.let { v.setOnClickPendingIntent(R.id.wg_root, it) }
       AppWidgetManager.getInstance(context).updateAppWidget(ids, v)
@@ -105,10 +117,8 @@ object CardWidgets {
     val ids = ids(context, ChronoWidget::class.java)
     if (ids.isEmpty()) return
     runCatching {
-      val v = frame(context, "Kronometre · ${ChronoCard.statusText(context)}", 0xFF9B2C2C.toInt())
-      val body = ChronoCard.view(context)
-      tint(context, body, listOf(R.id.ch_time), emptyList())
-      v.addView(R.id.wg_body, body)
+      val v = ChronoCard.widgetView(context)
+      open(context, "okumatakip://", 7103)?.let { v.setOnClickPendingIntent(R.id.wg_root, it) }
       AppWidgetManager.getInstance(context).updateAppWidget(ids, v)
     }
   }

@@ -67,8 +67,14 @@ object DayCardRenderer {
 
   fun widgetView(context: Context, p: JSONObject): RemoteViews {
     val id = p.getString("id")
-    return RemoteViews(context.packageName, R.layout.okuma_day_card_big).also { fill(context, it, p, statuses[id], p.optLong("deadline") - System.currentTimeMillis(), big = true, widget = true) }
+    return RemoteViews(context.packageName, R.layout.okuma_day_card_big).also {
+      fill(context, it, p, statuses[id], p.optLong("deadline") - System.currentTimeMillis(), big = true, widget = true)
+      // Grup adı widget'ın başlığında: çubuk satırın tamamını kaplar
+      it.setViewVisibility(R.id.title, View.GONE)
+    }
   }
+
+  fun statusOf(id: String): String? = statuses[id]
 
   fun forget(context: Context, id: String) {
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(id).apply()

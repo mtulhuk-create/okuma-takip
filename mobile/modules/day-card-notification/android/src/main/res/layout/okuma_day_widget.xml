@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bugünün kartı widget'ı: grup adı ve kalan süre, gün çubuğu, eserler ve okudum butonları; kapalıyken sıradaki gün -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/wg_root"
+  android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_vertical"
+  android:background="@drawable/okuma_card_widget_bg" android:paddingLeft="14dp" android:paddingRight="14dp" android:paddingTop="12dp" android:paddingBottom="12dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:text="BUGÜNÜN KARTI"
+              android:letterSpacing="0.08" android:textColor="@color/okuma_primary" android:textSize="9.5sp" android:textStyle="bold" />
+            <TextView android:id="@+id/dw_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp"
+              android:fontFamily="serif" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false"
+              android:text="Okuma Takip" android:textColor="@color/okuma_fg" android:textSize="16sp" android:textStyle="bold" />
+        </LinearLayout>
+        <Chronometer android:id="@+id/wg_count" android:layout_width="wrap_content" android:layout_height="26dp" android:layout_marginLeft="8dp" android:gravity="center"
+          android:background="@drawable/okuma_w_pill_day" android:paddingLeft="10dp" android:paddingRight="10dp" android:includeFontPadding="false"
+          android:fontFeatureSettings="tnum" android:maxLines="1" android:textColor="@color/okuma_primary" android:textSize="12sp" android:textStyle="bold" android:visibility="gone" />
+    </LinearLayout>
+    <FrameLayout android:id="@+id/wg_body" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" />
+    <TextView android:id="@+id/dw_status" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp"
+      android:maxLines="1" android:ellipsize="end" android:textColor="@color/okuma_primary" android:textSize="11sp" android:textStyle="bold" android:visibility="gone" />
+    <LinearLayout android:id="@+id/dw_empty" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
+      android:orientation="vertical" android:visibility="gone">
+        <TextView android:id="@+id/wg_empty" android:layout_width="match_parent" android:layout_height="wrap_content"
+          android:textColor="@color/okuma_muted" android:textSize="12.5sp" />
+        <Chronometer android:id="@+id/dw_next" android:layout_width="wrap_content" android:layout_height="26dp" android:layout_marginTop="6dp" android:gravity="center"
+          android:background="@drawable/okuma_w_pill_day" android:paddingLeft="10dp" android:paddingRight="10dp" android:includeFontPadding="false"
+          android:fontFeatureSettings="tnum" android:maxLines="1" android:textColor="@color/okuma_primary" android:textSize="12sp" android:textStyle="bold" android:visibility="gone" />
+    </LinearLayout>
+</LinearLayout>

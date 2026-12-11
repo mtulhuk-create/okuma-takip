@@ -31,6 +31,12 @@ object DayCardScheduler {
     return PendingIntent.getBroadcast(context, key.hashCode(), i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
   }
 
+  /** Sıradaki (henüz açılmamış) okuma günü: widget'ta "… sonra açılır" */
+  fun next(context: Context): JSONObject? {
+    val now = System.currentTimeMillis()
+    return items(context).filter { it.optLong("start") > now }.minByOrNull { it.optLong("start") }
+  }
+
   /** Planı değiştirir: eski alarmlar kaldırılır, gelecekteki günler için yenileri kurulur */
   fun schedule(context: Context, list: JSONArray) {
     val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager

@@ -42,4 +42,5 @@
   <!-- Ezan vakti kartı -->
   <color name="ezan_primary">#0F766E</color>
   <color name="okuma_widget_bg">#FFFFFF</color>
+  <color name="okuma_widget_stroke">#1A000000</color>
 </resources>

@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Namaz kaza widget'ı: kalan toplam, bugünkü hedef, 6 vakit butonu (kıldım / kaçırdım), durum ve geri al -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/wg_root"
+  android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_vertical"
+  android:background="@drawable/okuma_card_widget_bg" android:paddingLeft="14dp" android:paddingRight="14dp" android:paddingTop="11dp" android:paddingBottom="11dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:text="NAMAZ KAZA"
+              android:letterSpacing="0.08" android:textColor="@color/kaza_primary" android:textSize="9.5sp" android:textStyle="bold" />
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:orientation="horizontal" android:gravity="bottom">
+                <TextView android:id="@+id/kw_total" android:text="0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false"
+                  android:fontFeatureSettings="tnum" android:textColor="@color/okuma_fg" android:textSize="20sp" android:textStyle="bold" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="4dp" android:includeFontPadding="false"
+                  android:text="kalan" android:textColor="@color/okuma_muted" android:textSize="11sp" />
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout android:layout_width="96dp" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="end">
+            <TextView android:id="@+id/kw_today" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false"
+              android:textColor="@color/okuma_muted" android:textSize="11sp" android:textStyle="bold" />
+            <ProgressBar android:id="@+id/kw_bar" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="5dp"
+              android:layout_marginTop="5dp" android:progressDrawable="@drawable/okuma_w_kaza_bar" />
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
+        <LinearLayout android:id="@+id/kb_sabah" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:layout_marginLeft="0dp"
+          android:background="@drawable/okuma_kaza_btn_sabah" android:gravity="center" android:orientation="vertical">
+            <TextView android:id="@+id/kn_sabah" android:text="Sabah" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1"
+              android:textColor="@color/kaza_sabah" android:textSize="10.5sp" android:textStyle="bold" />
+            <TextView android:id="@+id/kc_sabah" android:text="0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:includeFontPadding="false"
+              android:maxLines="1" android:fontFeatureSettings="tnum" android:textColor="@color/okuma_fg" android:textSize="17sp" android:textStyle="bold" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/kb_ogle" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:layout_marginLeft="6dp"
+          android:background="@drawable/okuma_kaza_btn_ogle" android:gravity="center" android:orientation="vertical">
+            <TextView android:id="@+id/kn_ogle" android:text="Öğle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1"
+              android:textColor="@color/kaza_ogle" android:textSize="10.5sp" android:textStyle="bold" />
+            <TextView android:id="@+id/kc_ogle" android:text="0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:includeFontPadding="false"
+              android:maxLines="1" android:fontFeatureSettings="tnum" android:textColor="@color/okuma_fg" android:textSize="17sp" android:textStyle="bold" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/kb_ikindi" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:layout_marginLeft="6dp"
+          android:background="@drawable/okuma_kaza_btn_ikindi" android:gravity="center" android:orientation="vertical">
+            <TextView android:id="@+id/kn_ikindi" android:text="İkindi" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1"
+              android:textColor="@color/kaza_ikindi" android:textSize="10.5sp" android:textStyle="bold" />
+            <TextView android:id="@+id/kc_ikindi" android:text="0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:includeFontPadding="false"
+              android:maxLines="1" android:fontFeatureSettings="tnum" android:textColor="@color/okuma_fg" android:textSize="17sp" android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:orientation="horizontal">
+        <LinearLayout android:id="@+id/kb_aksam" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:layout_marginLeft="0dp"
+          android:background="@drawable/okuma_kaza_btn_aksam" android:gravity="center" android:orientation="vertical">
+            <TextView android:id="@+id/kn_aksam" android:text="Akşam" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1"
+              android:textColor="@color/kaza_aksam" android:textSize="10.5sp" android:textStyle="bold" />
+            <TextView android:id="@+id/kc_aksam" android:text="0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:includeFontPadding="false"
+              android:maxLines="1" android:fontFeatureSettings="tnum" android:textColor="@color/okuma_fg" android:textSize="17sp" android:textStyle="bold" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/kb_yatsi" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:layout_marginLeft="6dp"
+          android:background="@drawable/okuma_kaza_btn_yatsi" android:gravity="center" android:orientation="vertical">
+            <TextView android:id="@+id/kn_yatsi" android:text="Yatsı" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1"
+              android:textColor="@color/kaza_yatsi" android:textSize="10.5sp" android:textStyle="bold" />
+            <TextView android:id="@+id/kc_yatsi" android:text="0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:includeFontPadding="false"
+              android:maxLines="1" android:fontFeatureSettings="tnum" android:textColor="@color/okuma_fg" android:textSize="17sp" android:textStyle="bold" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/kb_vitir" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:layout_marginLeft="6dp"
+          android:background="@drawable/okuma_kaza_btn_vitir" android:gravity="center" android:orientation="vertical">
+            <TextView android:id="@+id/kn_vitir" android:text="Vitir" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1"
+              android:textColor="@color/kaza_vitir" android:textSize="10.5sp" android:textStyle="bold" />
+            <TextView android:id="@+id/kc_vitir" android:text="0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:includeFontPadding="false"
+              android:maxLines="1" android:fontFeatureSettings="tnum" android:textColor="@color/okuma_fg" android:textSize="17sp" android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:id="@+id/km_make" android:layout_width="wrap_content" android:layout_height="28dp" android:gravity="center"
+          android:background="@drawable/okuma_kaza_mode_on" android:paddingLeft="12dp" android:paddingRight="12dp" android:includeFontPadding="false"
+          android:text="− Kıldım" android:textColor="#FFFFFF" android:textSize="11.5sp" android:textStyle="bold" />
+        <TextView android:id="@+id/km_add" android:layout_width="wrap_content" android:layout_height="28dp" android:layout_marginLeft="6dp" android:gravity="center"
+          android:background="@drawable/okuma_kaza_mode" android:paddingLeft="12dp" android:paddingRight="12dp" android:includeFontPadding="false"
+          android:text="+ Kaçırdım" android:textColor="@color/kaza_primary" android:textSize="11.5sp" android:textStyle="bold" />
+        <TextView android:id="@+id/k_status" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginLeft="8dp"
+          android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:textColor="@color/okuma_muted" android:textSize="11sp" />
+        <TextView android:id="@+id/k_undo" android:layout_width="wrap_content" android:layout_height="28dp" android:layout_marginLeft="6dp" android:gravity="center"
+          android:background="@drawable/okuma_w_btn" android:paddingLeft="10dp" android:paddingRight="10dp" android:includeFontPadding="false"
+          android:text="↶ Geri al" android:textColor="@color/okuma_fg" android:textSize="11sp" android:textStyle="bold" android:visibility="gone" />
+    </LinearLayout>
+</LinearLayout>

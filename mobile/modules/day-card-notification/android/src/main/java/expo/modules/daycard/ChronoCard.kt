@@ -127,6 +127,19 @@ object ChronoCard {
     return v
   }
 
+  /** Widget: büyük süre, durum, başlat/durdur ve sıfırla */
+  fun widgetView(context: Context): RemoteViews {
+    val on = running(context)
+    val ms = elapsed(context)
+    val v = RemoteViews(context.packageName, R.layout.okuma_chrono_widget)
+    v.setChronometer(R.id.ch_time, SystemClock.elapsedRealtime() - ms, null, on)
+    v.setTextViewText(R.id.ch_toggle, if (on) "❚❚ Durdur" else if (ms > 0) "▶ Devam" else "▶ Başlat")
+    v.setTextViewText(R.id.cw_status, "Kronometre · ${statusText(context)}")
+    v.setOnClickPendingIntent(R.id.ch_toggle, intent(context, "toggle"))
+    v.setOnClickPendingIntent(R.id.ch_reset, intent(context, "reset"))
+    return v
+  }
+
   /** Tek bildirimdeki sayfası (açıksa) */
   fun page(context: Context): StickyGroup.Page? {
     if (!isEnabled(context)) return null

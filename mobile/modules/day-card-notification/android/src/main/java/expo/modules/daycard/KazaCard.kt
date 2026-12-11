@@ -86,10 +86,10 @@ object KazaCard {
   }
 
   /** Açık kart: vakit butonları, kıldım/kaçırdım modu, durum ve geri al (widget'ta da kullanılır) */
-  fun bigView(context: Context, p: JSONObject, status: String?): RemoteViews {
+  fun bigView(context: Context, p: JSONObject, status: String?, layout: Int = R.layout.okuma_kaza_card): RemoteViews {
     val remaining = p.optJSONObject("remaining") ?: JSONObject()
     val add = p.optString("mode") == "add"
-    val big = RemoteViews(context.packageName, R.layout.okuma_kaza_card)
+    val big = RemoteViews(context.packageName, layout)
     for (k in PRAYERS) {
       big.setTextViewText(COUNT.getValue(k), fmt(remaining.optInt(k)))
       // Kaçırdım modunda vakit adının başında "+"
@@ -110,6 +110,19 @@ object KazaCard {
     big.setViewVisibility(R.id.k_undo, if (last != null) View.VISIBLE else View.GONE)
     big.setOnClickPendingIntent(R.id.k_undo, intent(context, "undo"))
     return big
+  }
+
+  /** Widget: açık kartın aynısı + kalan toplam ve bugünkü hedef çubuğu */
+  fun widgetView(context: Context, p: JSONObject): RemoteViews {
+    val v = bigView(context, p, lastStatus, R.layout.okuma_kaza_widget)
+    val remaining = p.optJSONObject("remaining") ?: JSONObject()
+    v.setTextViewText(R.id.kw_total, fmt(PRAYERS.sumOf { remaining.optInt(it) }))
+    val today = p.optInt("today")
+    val goal = p.optInt("goal")
+    v.setTextViewText(R.id.kw_today, if (goal > 0) "Bugün $today/$goal" else "Bugün $today")
+    v.setViewVisibility(R.id.kw_bar, if (goal > 0) View.VISIBLE else View.GONE)
+    if (goal > 0) v.setProgressBar(R.id.kw_bar, goal, minOf(today, goal), false)
+    return v
   }
 
   /** Tek bildirimdeki sayfası (kart gösteriliyorsa) */

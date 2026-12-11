@@ -7,4 +7,5 @@
   <color name="okuma_selected_border">#D9FFFFFF</color>
   <color name="okuma_divider">#332E2B</color>
   <color name="okuma_widget_bg">#1F1B1A</color>
+  <color name="okuma_widget_stroke">#26FFFFFF</color>
 </resources>
