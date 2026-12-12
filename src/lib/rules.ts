@@ -16,11 +16,19 @@ export const kefaretStep = (unit: ReadUnit) => (unit === "MINUTES" ? MINUTE_STEP
 /**
  * Günlük kefaret ek okumasını eserlere böler: her eser en az bir adım (5 sayfa) alır, kalanı hedefleri oranında
  * (en büyük kalan yöntemiyle) dağıtılır; paylar adımın katıdır. Ek okuma eser sayısı kadar adıma yetmiyorsa
- * hedefi en büyük eserler önce alır. Adıma bölünmeyen eski planlar 1'er sayfa adımla aynı şekilde bölünür.
+ * eşit bölünür (artan hedefi büyük eserlere). Adıma bölünmeyen eski planlar 1'er sayfa adımla aynı şekilde bölünür.
  */
 export function splitKefaret(extra: number, targets: number[], step: number): number[] {
   const n = targets.length;
   if (!n) return [];
+  // Küçük kefaret (her esere bir adım düşmüyor): eşit bölünür, artan hedefi büyük eserlere
+  if (step > 1 && extra < step * n) {
+    const order = targets.map((_, i) => i).sort((a, b) => targets[b] - targets[a] || a - b);
+    const base = Math.floor(Math.max(0, extra) / n);
+    const out = new Array<number>(n).fill(base);
+    order.slice(0, Math.max(0, extra) - base * n).forEach((i) => out[i]++);
+    return out;
+  }
   if (step > 1 && extra % step) return splitKefaret(extra, targets, 1);
   const out = new Array<number>(n).fill(0);
   const units = Math.floor(Math.max(0, extra) / step);
@@ -47,10 +55,18 @@ export function splitKefaret(extra: number, targets: number[], step: number): nu
   return res;
 }
 
-/** Günlük kefaret ek okuması: adımın katı ve her esere en az bir adım düşecek kadar (ceil: yukarı, değilse en yakın) */
+/** Küçük kefaretlerde (her esere 5 sayfa düşmeyecek kadar az) adım: 3 sayfa */
+export const KEFARET_SMALL_STEP = 3;
+
+/**
+ * Günlük kefaret ek okuması (ceil: yukarı, değilse en yakın katına yuvarlanır):
+ * her esere en az bir adım (5 sayfa) düşecek kadarsa 5'in katı; daha azsa (sayfa hesabında) 3'ün katı, en az 3.
+ */
 export function kefaretDaily(raw: number, books: number, step: number, ceil = false) {
-  const r = ceil ? Math.ceil(raw / step - 1e-9) : Math.round(raw / step);
-  return Math.max(Math.max(1, books), r) * step;
+  const round = (x: number, s: number) => (ceil ? Math.ceil(x / s - 1e-9) : Math.round(x / s)) * s;
+  const min = Math.max(1, books) * step;
+  if (step === KEFARET_STEP && round(raw, step) < min) return Math.max(KEFARET_SMALL_STEP, round(raw, KEFARET_SMALL_STEP));
+  return Math.max(min, round(raw, step));
 }
 
 /** Süreyi okunur yazar: 45 dk, 1 sa, 1 sa 15 dk */
