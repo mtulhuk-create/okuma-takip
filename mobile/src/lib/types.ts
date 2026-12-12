@@ -88,6 +88,8 @@ export type DayKefaret = {
   /** Eski sunucuda yok */
   discountPercent?: number;
   usedDays?: string[];
+  /** Esere düşen ek okuma (eser id → ek sayfa/dakika) */
+  shares?: Record<string, number>;
 };
 export type DayCard = {
   dayKey: string;

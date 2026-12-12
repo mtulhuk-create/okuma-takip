@@ -73,16 +73,19 @@ export function ReportControls({ groupId, card, compact, onDone }: { groupId: st
   const active = me.kefaret ? "kefaret" : wholeChoice(me.books);
   const plan = me.plan ?? null;
   const fine = me.fine;
-  // Kefaret okumasında her esere düşen sayfa (sunucudaki dağıtımla aynı: hedefleri oranında)
+  // Kefaret okumasında her esere düşen sayfa (sunucu gönderir: her esere en az 5 sayfa, kalanı hedefleri oranında)
   const kefPages = new Map<string, number>();
   if (plan) {
-    const sum = me.books.reduce((n, b) => n + b.target, 0) || 1;
-    let left = plan.dailyExtra;
-    me.books.forEach((b, i) => {
-      const share = i === me.books.length - 1 ? left : Math.min(left, Math.floor((plan.dailyExtra * b.target) / sum));
-      left -= share;
-      kefPages.set(b.id, b.target + share);
-    });
+    if (plan.shares) me.books.forEach((b) => kefPages.set(b.id, b.target + (plan.shares?.[b.id] ?? 0)));
+    else {
+      const sum = me.books.reduce((n, b) => n + b.target, 0) || 1;
+      let left = plan.dailyExtra;
+      me.books.forEach((b, i) => {
+        const share = i === me.books.length - 1 ? left : Math.min(left, Math.floor((plan.dailyExtra * b.target) / sum));
+        left -= share;
+        kefPages.set(b.id, b.target + share);
+      });
+    }
   }
   const dense = !!plan; // 4 buton varken bir tık küçük
   const selectedBorder = useColorScheme() === "dark" ? "rgba(255,255,255,0.85)" : "rgba(0,0,0,0.35)";

@@ -9,6 +9,66 @@ type RulesRow = Omit<Rules, "books" | "readUnit"> & { books: unknown; readUnit?:
 /** Süre hesabında adım (dakika) */
 export const MINUTE_STEP = 15;
 
+/** Kefaret ek okumasında adım: sayfa hesabında 5 sayfa (akılda kalsın), saat hesabında 15 dakika */
+export const KEFARET_STEP = 5;
+export const kefaretStep = (unit: ReadUnit) => (unit === "MINUTES" ? MINUTE_STEP : KEFARET_STEP);
+
+/**
+ * Günlük kefaret ek okumasını eserlere böler: her eser en az bir adım (5 sayfa) alır, kalanı hedefleri oranında
+ * (en büyük kalan yöntemiyle) dağıtılır; paylar adımın katıdır. Ek okuma eser sayısı kadar adıma yetmiyorsa
+ * eşit bölünür (artan hedefi büyük eserlere). Adıma bölünmeyen eski planlar 1'er sayfa adımla aynı şekilde bölünür.
+ */
+export function splitKefaret(extra: number, targets: number[], step: number): number[] {
+  const n = targets.length;
+  if (!n) return [];
+  // Küçük kefaret (her esere bir adım düşmüyor): eşit bölünür, artan hedefi büyük eserlere
+  if (step > 1 && extra < step * n) {
+    const order = targets.map((_, i) => i).sort((a, b) => targets[b] - targets[a] || a - b);
+    const base = Math.floor(Math.max(0, extra) / n);
+    const out = new Array<number>(n).fill(base);
+    order.slice(0, Math.max(0, extra) - base * n).forEach((i) => out[i]++);
+    return out;
+  }
+  if (step > 1 && extra % step) return splitKefaret(extra, targets, 1);
+  const out = new Array<number>(n).fill(0);
+  const units = Math.floor(Math.max(0, extra) / step);
+  const rem = Math.max(0, extra) - units * step;
+  const w = targets.every((t) => t <= 0) ? targets.map(() => 1) : targets.map((t) => Math.max(0, t));
+  const order = w.map((_, i) => i).sort((a, b) => w[b] - w[a] || a - b);
+  if (units < n) order.slice(0, units).forEach((i) => (out[i] = 1));
+  else {
+    out.fill(1);
+    const rest = units - n;
+    const sum = w.reduce((a, b) => a + b, 0);
+    const quota = w.map((x) => (rest * x) / sum);
+    quota.forEach((q, i) => (out[i] += Math.floor(q)));
+    let left = rest - quota.reduce((a, q) => a + Math.floor(q), 0);
+    const byFrac = w.map((_, i) => i).sort((a, b) => quota[b] - Math.floor(quota[b]) - (quota[a] - Math.floor(quota[a])) || w[b] - w[a] || a - b);
+    for (const i of byFrac) {
+      if (left <= 0) break;
+      out[i]++;
+      left--;
+    }
+  }
+  const res = out.map((u) => u * step);
+  res[order[0]] += rem;
+  return res;
+}
+
+/** Küçük kefaretlerde (her esere 5 sayfa düşmeyecek kadar az) adım: 3 sayfa */
+export const KEFARET_SMALL_STEP = 3;
+
+/**
+ * Günlük kefaret ek okuması (ceil: yukarı, değilse en yakın katına yuvarlanır):
+ * her esere en az bir adım (5 sayfa) düşecek kadarsa 5'in katı; daha azsa (sayfa hesabında) 3'ün katı, en az 3.
+ */
+export function kefaretDaily(raw: number, books: number, step: number, ceil = false) {
+  const round = (x: number, s: number) => (ceil ? Math.ceil(x / s - 1e-9) : Math.round(x / s)) * s;
+  const min = Math.max(1, books) * step;
+  if (step === KEFARET_STEP && round(raw, step) < min) return Math.max(KEFARET_SMALL_STEP, round(raw, KEFARET_SMALL_STEP));
+  return Math.max(min, round(raw, step));
+}
+
 /** Süreyi okunur yazar: 45 dk, 1 sa, 1 sa 15 dk */
 export function formatMinutes(min: number) {
   const h = Math.floor(min / 60);
