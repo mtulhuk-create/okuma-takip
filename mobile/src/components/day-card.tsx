@@ -763,16 +763,19 @@ export function DayShortcut({ card, groupId, onJump, onReported }: { card: Card;
 function MiniBadge({ tag }: { tag?: BadgeTag | null }) {
   if (!tag) return null;
   const good = tag.kind === "GOOD";
+  // Sistem yazı boyutu büyütülse de küçük kalır; uzun lakap kısaltılır
   return (
     <View
       pointerEvents="none"
       style={[
-        { position: "absolute", top: -8, left: -6, zIndex: 1, flexDirection: "row", alignItems: "center", gap: 1.5, paddingHorizontal: 3.5, height: 11, transform: [{ rotate: "-10deg" }] },
-        good ? { backgroundColor: "#10b981", borderRadius: 99 } : { backgroundColor: "#fff7ed", borderRadius: 2, borderWidth: 0.75, borderStyle: "dashed", borderColor: "#fb923c" },
+        { position: "absolute", top: -5, left: -3, zIndex: 1, maxWidth: 64, flexDirection: "row", alignItems: "center", gap: 1, paddingHorizontal: 2.5, height: 8, transform: [{ rotate: "-8deg" }] },
+        good ? { backgroundColor: "rgba(16,185,129,0.9)", borderRadius: 99 } : { backgroundColor: "rgba(255,247,237,0.92)", borderRadius: 2, borderWidth: 0.5, borderColor: "#fb923c" },
       ]}
     >
-      {good ? <Sparkles size={7} color="#fff" strokeWidth={3} /> : <Snail size={7} color="#c2410c" strokeWidth={3} />}
-      <Text style={{ fontFamily: good ? fonts.bold : fonts.semibold, fontSize: 7, lineHeight: 9, includeFontPadding: false, color: good ? "#fff" : "#9a3412" }}>{tag.label}</Text>
+      {good ? <Sparkles size={5} color="#fff" strokeWidth={3} /> : <Snail size={5} color="#c2410c" strokeWidth={3} />}
+      <Text allowFontScaling={false} numberOfLines={1} style={{ fontFamily: fonts.semibold, fontSize: 5.5, lineHeight: 7, includeFontPadding: false, flexShrink: 1, color: good ? "#fff" : "#9a3412" }}>
+        {tag.label}
+      </Text>
     </View>
   );
 }

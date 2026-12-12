@@ -701,10 +701,10 @@ function MiniBadge({ tag }: { tag?: Card["read"][number]["badge"] }) {
   return (
     <span
       title={good ? "İyi rozet: 7 gün üst üste tam okudu" : "Latife rozeti: 7 gün tam okuyamadı"}
-      className={`pointer-events-none absolute -left-1.5 -top-2 z-[1] inline-flex -rotate-[10deg] items-center gap-px whitespace-nowrap px-1 text-[7.5px] leading-[11px] ${good ? "rounded-full bg-emerald-500 font-bold text-white shadow-sm" : "rounded-[2px] border border-dashed border-orange-400 bg-orange-50 font-semibold text-orange-800 dark:bg-orange-950 dark:text-orange-300"}`}
+      className={`pointer-events-none absolute -left-1 -top-1.5 z-[1] inline-flex max-w-16 -rotate-[8deg] items-center gap-px truncate whitespace-nowrap px-[3px] text-[6px] font-semibold leading-[8px] ${good ? "rounded-full bg-emerald-500/90 text-white" : "rounded-[2px] border-[0.5px] border-orange-400 bg-orange-50/90 text-orange-800 dark:bg-orange-950 dark:text-orange-300"}`}
     >
-      {good ? <Sparkles className="size-2" strokeWidth={2.75} /> : <Snail className="size-2" strokeWidth={2.75} />}
-      {tag.label}
+      {good ? <Sparkles className="size-1.5 shrink-0" strokeWidth={3} /> : <Snail className="size-1.5 shrink-0" strokeWidth={3} />}
+      <span className="truncate">{tag.label}</span>
     </span>
   );
 }
