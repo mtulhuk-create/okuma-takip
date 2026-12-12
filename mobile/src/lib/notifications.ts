@@ -151,13 +151,14 @@ function dayCardPayload(g: Schedule["groups"][number], p: Schedule["groups"][num
     : [{ id: "", title: g.books?.length === 1 ? g.books[0] : "Günlük okuma", target, min, pages: null }];
   // Okuma hesabı: saat hesabında hedef ve sayfalar dakikadır
   const unit = base?.unit ?? g.unit ?? "PAGES";
-  // Kefaret okumasında her esere düşen sayfa (sunucudaki dağıtımla aynı: hedefleri oranında)
+  // Kefaret okumasında her esere düşen sayfa
   const sum = list.reduce((n, b) => n + b.target, 0) || 1;
   let left = plan?.dailyExtra ?? 0;
   const books = list.map((b, i) => {
     // Saat hesabında paylar 15 dakikanın katı (sunucudaki dağıtımla aynı)
     const step = unit === "MINUTES" ? 15 : 1;
-    const share = !plan ? 0 : i === list.length - 1 ? left : Math.min(left, Math.floor((plan.dailyExtra * b.target) / sum / step) * step);
+    // Sunucunun dağıtımı (her esere en az 5 sayfa) varsa o; yoksa eski hesap
+    const share = !plan ? 0 : plan.shares && b.id ? (plan.shares[b.id] ?? 0) : i === list.length - 1 ? left : Math.min(left, Math.floor((plan.dailyExtra * b.target) / sum / step) * step);
     left -= share;
     return { id: b.id, title: b.title, target: b.target, min: b.min, pages: b.pages, ...(plan ? { kefPages: b.target + share } : {}) };
   });
