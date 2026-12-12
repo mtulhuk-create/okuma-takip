@@ -9,6 +9,50 @@ type RulesRow = Omit<Rules, "books" | "readUnit"> & { books: unknown; readUnit?:
 /** Süre hesabında adım (dakika) */
 export const MINUTE_STEP = 15;
 
+/** Kefaret ek okumasında adım: sayfa hesabında 5 sayfa (akılda kalsın), saat hesabında 15 dakika */
+export const KEFARET_STEP = 5;
+export const kefaretStep = (unit: ReadUnit) => (unit === "MINUTES" ? MINUTE_STEP : KEFARET_STEP);
+
+/**
+ * Günlük kefaret ek okumasını eserlere böler: her eser en az bir adım (5 sayfa) alır, kalanı hedefleri oranında
+ * (en büyük kalan yöntemiyle) dağıtılır; paylar adımın katıdır. Ek okuma eser sayısı kadar adıma yetmiyorsa
+ * hedefi en büyük eserler önce alır. Adıma bölünmeyen eski planlar 1'er sayfa adımla aynı şekilde bölünür.
+ */
+export function splitKefaret(extra: number, targets: number[], step: number): number[] {
+  const n = targets.length;
+  if (!n) return [];
+  if (step > 1 && extra % step) return splitKefaret(extra, targets, 1);
+  const out = new Array<number>(n).fill(0);
+  const units = Math.floor(Math.max(0, extra) / step);
+  const rem = Math.max(0, extra) - units * step;
+  const w = targets.every((t) => t <= 0) ? targets.map(() => 1) : targets.map((t) => Math.max(0, t));
+  const order = w.map((_, i) => i).sort((a, b) => w[b] - w[a] || a - b);
+  if (units < n) order.slice(0, units).forEach((i) => (out[i] = 1));
+  else {
+    out.fill(1);
+    const rest = units - n;
+    const sum = w.reduce((a, b) => a + b, 0);
+    const quota = w.map((x) => (rest * x) / sum);
+    quota.forEach((q, i) => (out[i] += Math.floor(q)));
+    let left = rest - quota.reduce((a, q) => a + Math.floor(q), 0);
+    const byFrac = w.map((_, i) => i).sort((a, b) => quota[b] - Math.floor(quota[b]) - (quota[a] - Math.floor(quota[a])) || w[b] - w[a] || a - b);
+    for (const i of byFrac) {
+      if (left <= 0) break;
+      out[i]++;
+      left--;
+    }
+  }
+  const res = out.map((u) => u * step);
+  res[order[0]] += rem;
+  return res;
+}
+
+/** Günlük kefaret ek okuması: adımın katı ve her esere en az bir adım düşecek kadar (ceil: yukarı, değilse en yakın) */
+export function kefaretDaily(raw: number, books: number, step: number, ceil = false) {
+  const r = ceil ? Math.ceil(raw / step - 1e-9) : Math.round(raw / step);
+  return Math.max(Math.max(1, books), r) * step;
+}
+
 /** Süreyi okunur yazar: 45 dk, 1 sa, 1 sa 15 dk */
 export function formatMinutes(min: number) {
   const h = Math.floor(min / 60);

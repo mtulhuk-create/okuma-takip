@@ -2,7 +2,7 @@ import "server-only";
 import type { Group, Team } from "@prisma/client";
 import { linkedGroupNames } from "./book-links";
 import { getDb } from "./db";
-import { categoryOf, parseBookLogs, penaltyFor, rulesFor, teamTiers, type BookLog, type ReadUnit, type Tier } from "./rules";
+import { categoryOf, kefaretStep, parseBookLogs, penaltyFor, rulesFor, splitKefaret, teamTiers, type BookLog, type ReadUnit, type Tier } from "./rules";
 import { activeBadges, type BadgeTag } from "./badges";
 import { memberStreaks, streakTag } from "./history";
 import { periodFor } from "./schedule";
@@ -21,6 +21,8 @@ export type DayKefaret = {
   discountPercent: number;
   /** Kefaret okuması bildirilen günler (bugün dahil) */
   usedDays: string[];
+  /** Esere düşen ek okuma (eser id → ek sayfa/dakika), sunucudaki dağıtım */
+  shares?: Record<string, number>;
 };
 export type DayCard = {
   dayKey: string;
@@ -118,6 +120,7 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
                   startDay: plan.startDay,
                   discountPercent: plan.discountPercent,
                   usedDays,
+                  shares: Object.fromEntries(splitKefaret(plan.dailyExtra, books.map((b) => b.target), kefaretStep(r.readUnit)).map((x, i) => [books[i].id, x])),
                 }
               : null,
         };

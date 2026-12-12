@@ -17,7 +17,7 @@ import { getDb } from "./db";
 import { discountPenalties } from "./dues";
 import { shownName } from "./names";
 import { notifyUsers } from "./notify";
-import { MINUTE_STEP, formatAmount, rulesFor, type ReadUnit } from "./rules";
+import { formatAmount, kefaretDaily, kefaretStep, rulesFor, type ReadUnit } from "./rules";
 import { currentPeriod } from "./schedule";
 
 const OPEN_DUE = ["PENDING", "SUBMITTED", "OVERDUE"];
@@ -90,17 +90,12 @@ export async function previewKefaret(groupId: string, discountPercent: number, r
     const r = rulesFor(group, m);
     const discountTotal = Math.round((o.c * discountPercent) / 100);
     if (discountTotal <= 0) continue;
-    // Saat hesabında toplam ek süre ve günlük ek 15 dakikanın katı (yukarı yuvarlanır)
-    const step = r.readUnit === "MINUTES" ? MINUTE_STEP : 1;
-    const up = (n: number) => Math.max(step, Math.ceil(n / step) * step);
-    const pages = up(discountTotal * valueOf(r.readUnit));
-    const dailyExtra = fixedDays
-      ? r.readUnit === "MINUTES"
-        ? up(pages / fixedDays)
-        : Math.max(1, Math.ceil(pages / fixedDays))
-      : r.readUnit === "MINUTES"
-        ? up((r.targetPages * raisePercent) / 100)
-        : Math.max(1, Math.round((r.targetPages * raisePercent) / 100));
+    // Günlük ek okuma 5 sayfanın (saat hesabında 15 dakikanın) katı ve her esere en az bir adım düşer;
+    // toplam kefaret de adımın katına yukarı yuvarlanır
+    const step = kefaretStep(r.readUnit);
+    const pages = Math.max(step, Math.ceil((discountTotal * valueOf(r.readUnit)) / step) * step);
+    const nBooks = Math.max(1, r.books.length);
+    const dailyExtra = fixedDays ? kefaretDaily(pages / fixedDays, nBooks, step, true) : kefaretDaily((r.targetPages * raisePercent) / 100, nBooks, step);
     rows.push({
       userId: m.userId,
       name: shownName(m.user, group.nameDisplay),

@@ -6,7 +6,7 @@ import { authorBadge } from "./author-badge";
 import { fcmEnabled, pushData } from "./fcm";
 import { shownName } from "./names";
 import { notifyUsers } from "./notify";
-import { MINUTE_STEP, formatAmount, parseBookLogs, penaltyFor, rulesFor, type BookLog, type ReadUnit } from "./rules";
+import { MINUTE_STEP, formatAmount, kefaretStep, parseBookLogs, penaltyFor, rulesFor, splitKefaret, type BookLog, type ReadUnit } from "./rules";
 import { openPeriod, periodFor } from "./schedule";
 
 /** all/min/none: tüm eserler için · pages: toplam sayfa (eserlere sırayla dağıtılır) · book: tek eser */
@@ -132,15 +132,9 @@ export async function submitReading(userId: string, groupId: string, input: Repo
       return { log: null, period, member, rules, undone: true as const };
     }
     kefaret = { extra: plan.dailyExtra, planId: plan.id };
-    const total = books.reduce((s, b) => s + b.target, 0) || 1;
-    let left = plan.dailyExtra;
-    books = books.map((b, i) => {
-      // Saat hesabında paylar 15 dakikanın katı
-      const step = rules.readUnit === "MINUTES" ? MINUTE_STEP : 1;
-      const share = i === books.length - 1 ? left : Math.min(left, Math.floor((plan.dailyExtra * b.target) / total / step) * step);
-      left -= share;
-      return { ...b, pages: b.target + share };
-    });
+    // Her esere en az 5 sayfa (saat hesabında 15 dk), kalanı hedefleri oranında; paylar adımın katı
+    const shares = splitKefaret(plan.dailyExtra, books.map((b) => b.target), kefaretStep(rules.readUnit));
+    books = books.map((b, i) => ({ ...b, pages: b.target + shares[i] }));
   } else if (input.bookId) {
     const book = books.find((b) => b.id === input.bookId);
     if (!book) throw new Error("Eser bulunamadı");
