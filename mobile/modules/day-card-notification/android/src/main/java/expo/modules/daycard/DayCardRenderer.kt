@@ -12,6 +12,7 @@ import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -189,10 +190,13 @@ object DayCardRenderer {
 
     // Eserler ve küçük butonları (kapalı kartta yalnızca ilk eser)
     v.removeAllViews(R.id.books)
-    val books = p.optJSONArray("books") ?: return
+    val all = p.optJSONArray("books") ?: return
+    // Kapalı kartta birden çok eser varsa tek satır "tüm eserler": toplam hedef / alt sınır / kefaret,
+    // butonlar tüm eserleri birlikte işaretler
+    val books = if (!big && all.length() > 1) JSONArray().put(combined(all)) else all
     val plan = p.optBoolean("plan")
     val kefaretOn = p.optBoolean("kefaretOn")
-    // Ceza tek eserde butona yazılır (birden çok eserde günün cezası toplam okumaya göre çıkar)
+    // Ceza tek satırda butona yazılır (günün cezası toplam okumaya göre; açık kartta eser satırlarında yazılmaz)
     val fines = if (books.length() == 1) mapOf("min" to p.optInt("fineMin"), "none" to p.optInt("fineNone")) else emptyMap()
     val count = if (big) books.length() else minOf(1, books.length())
     for (i in 0 until count) {
@@ -268,6 +272,33 @@ object DayCardRenderer {
         row.setOnClickPendingIntent(btn.button, PendingIntent.getBroadcast(context, code, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
       }
       v.addView(R.id.books, row)
+    }
+  }
+
+  /** Tüm eserlerin toplamı (kimliksiz: butonlar "all" / "min" / "none" olarak tüm eserlere gönderilir) */
+  private fun combined(books: JSONArray): JSONObject {
+    var target = 0
+    var min = 0
+    var kef = 0
+    var pages = 0
+    var known = true
+    var anyKef = false
+    for (i in 0 until books.length()) {
+      val b = books.getJSONObject(i)
+      val t = b.optInt("target")
+      target += t
+      min += b.optInt("min")
+      if (b.has("kefPages")) anyKef = true
+      kef += if (b.has("kefPages")) b.optInt("kefPages") else t
+      if (b.isNull("pages") || !b.has("pages")) known = false else pages += b.optInt("pages")
+    }
+    return JSONObject().apply {
+      put("id", "")
+      put("title", "Tüm eserler · ${books.length()} eser")
+      put("target", target)
+      put("min", min)
+      if (anyKef) put("kefPages", kef)
+      put("pages", if (known) pages else JSONObject.NULL)
     }
   }
 
