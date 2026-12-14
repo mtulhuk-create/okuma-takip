@@ -4,7 +4,7 @@ import { BOOK_CATALOG, DEFAULT_BOOK, isCatalogBook } from "@/lib/catalog";
 import { BookSuggestions, useAutoLink } from "./book-suggest";
 
 import { BookOpen, CalendarX2, Check, CheckCheck, Clock, FileMinus2, Minus, Percent, Plus, Trash2, X } from "lucide-react";
-import { formatAmount, formatMinutes, penaltyFor, type Book, type ReadUnit, type Rules } from "@/lib/rules";
+import { BAB_PER_PAGE, type Book, formatAmount, formatMinutes, isBabBook, penaltyFor, type ReadUnit, type Rules, toPages } from "@/lib/rules";
 
 export function Tiles<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; Icon: typeof Check; title: string; desc: string }[] }) {
   return (
@@ -74,23 +74,25 @@ export function Stepper({ label, hint, value, onChange, min, max, step = 1, unit
   );
 }
 
-function NumberField({ label, value, onChange, min, max }: { label: string; value: number; onChange: (v: number) => void; min: number; max: number }) {
-  const clamp = (n: number) => Math.min(max, Math.max(min, Number.isFinite(n) ? Math.round(n) : min));
+function NumberField({ label, value, onChange, min, max, step = 1 }: { label: string; value: number; onChange: (v: number) => void; min: number; max: number; step?: number }) {
+  const clamp = (n: number) => Math.min(max, Math.max(min, Number.isFinite(n) ? Math.round(n / step) * step : min));
   return (
     <div className="min-w-0 flex-1">
       <p className="mb-1 text-[11px] font-semibold text-muted-foreground">{label}</p>
       <div className="flex h-10 items-center rounded-lg border border-input bg-card">
-        <button type="button" className="flex h-full w-9 items-center justify-center text-muted-foreground hover:text-foreground" onClick={() => onChange(clamp(value - 1))} aria-label={`${label} azalt`}>
+        <button type="button" className="flex h-full w-9 items-center justify-center text-muted-foreground hover:text-foreground" onClick={() => onChange(clamp(value - step))} aria-label={`${label} azalt`}>
           <Minus className="size-4" />
         </button>
         <input
           type="number"
           inputMode="numeric"
+          step={step}
           value={value}
-          onChange={(e) => onChange(clamp(Number(e.target.value)))}
+          onChange={(e) => onChange(step > 1 ? Math.min(max, Math.max(0, Math.round(Number(e.target.value) || 0))) : clamp(Number(e.target.value)))}
+          onBlur={() => step > 1 && onChange(clamp(value))}
           className="w-full min-w-0 bg-transparent text-center text-base font-bold outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
         />
-        <button type="button" className="flex h-full w-9 items-center justify-center text-muted-foreground hover:text-foreground" onClick={() => onChange(clamp(value + 1))} aria-label={`${label} artır`}>
+        <button type="button" className="flex h-full w-9 items-center justify-center text-muted-foreground hover:text-foreground" onClick={() => onChange(clamp(value + step))} aria-label={`${label} artır`}>
           <Plus className="size-4" />
         </button>
       </div>
@@ -117,6 +119,7 @@ function DurationField({ label, value, onChange, min, max }: { label: string; va
 }
 
 /** Hesap değişince eserlerin hedefleri yeni birimin varsayılanlarına döner */
+const BAB_DEFAULTS = { targetPages: 25, minPages: 10 };
 const unitDefaults = (unit: ReadUnit) => (unit === "MINUTES" ? { targetPages: 60, minPages: 30 } : { targetPages: 20, minPages: 10 });
 
 const newBook = (): Book => ({ id: Math.random().toString(36).slice(2, 10), title: "", targetPages: 20, minPages: 10 });
@@ -144,7 +147,9 @@ function BooksEditor({ books, unit, onChange }: { books: Book[]; unit: ReadUnit;
               value={b.title}
               onChange={(e) => {
                 autoLink(b.id, e.target.value);
-                update(b.id, { title: e.target.value });
+                // Bab eserine geçilince (ya da çıkılınca) miktarlar o birimin varsayılanına döner
+                const bab = isBabBook(e.target.value, unit);
+                update(b.id, { title: e.target.value, ...(bab !== isBabBook(b.title, unit) ? (bab ? BAB_DEFAULTS : unitDefaults(unit)) : {}) });
               }}
               className={`input h-9 ${b.title.trim() ? "" : "border-amber-400"}`}
               aria-label={`${i + 1}. eser`}
@@ -183,12 +188,19 @@ function BooksEditor({ books, unit, onChange }: { books: Book[]; unit: ReadUnit;
                 <DurationField label="Alt sınır (süre)" value={b.minPages} onChange={(minPages) => update(b.id, { minPages })} min={0} max={b.targetPages} />
               </>
             ) : (
+              isBabBook(b.title, unit) ? (
+              <>
+                <NumberField label="Günlük hedef (bab)" value={b.targetPages} onChange={(targetPages) => update(b.id, { targetPages })} min={BAB_PER_PAGE} max={100} step={BAB_PER_PAGE} />
+                <NumberField label="Alt sınır (bab)" value={b.minPages} onChange={(minPages) => update(b.id, { minPages })} min={0} max={b.targetPages} step={BAB_PER_PAGE} />
+              </>
+            ) : (
               <>
                 <NumberField label="Günlük hedef (sayfa)" value={b.targetPages} onChange={(targetPages) => update(b.id, { targetPages })} min={1} max={2000} />
                 <NumberField label="Alt sınır (sayfa)" value={b.minPages} onChange={(minPages) => update(b.id, { minPages })} min={0} max={b.targetPages} />
               </>
-            )}
+            ))}
           </div>
+          {isBabBook(b.title, unit) && <p className="text-[11px] text-muted-foreground">Bab hesabı: toplam 100 bab · 5 bab = 1 sayfa olarak günlük toplama eklenir ({toPages(b.targetPages, true)} sf).</p>}
         </div>
       ))}
       {books.length < 10 && (
@@ -214,8 +226,9 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
 export function RulesEditor({ value, onChange }: { value: Rules; onChange: (r: Rules) => void }) {
   const set = (patch: Partial<Rules>) => {
     const next = { ...value, ...patch };
-    next.targetPages = next.books.reduce((s, b) => s + b.targetPages, 0);
-    next.minPages = next.books.reduce((s, b) => s + b.minPages, 0);
+    // Bab eserleri sayfaya çevrilerek toplanır (5 bab = 1 sayfa)
+    next.targetPages = next.books.reduce((s, b) => s + toPages(b.targetPages, isBabBook(b.title, next.readUnit)), 0);
+    next.minPages = next.books.reduce((s, b) => s + toPages(b.minPages, isBabBook(b.title, next.readUnit)), 0);
     onChange(next);
   };
   const fixed = value.penaltyMode === "FIXED";

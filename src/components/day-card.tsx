@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { reportReading } from "@/app/actions";
 import type { DayCard as Card } from "@/lib/day";
 import { showCardNotice, useCardNotice } from "@/lib/card-notice";
-import { formatAmount } from "@/lib/rules";
+import { formatAmount, formatBookAmount } from "@/lib/rules";
 import { formatClock, formatDayLong } from "@/lib/schedule";
 import { AvatarStack } from "./avatar";
 import { EdgeNotches } from "./edge-notches";
@@ -98,9 +98,10 @@ function ReportControls({ groupId, card, onDone, compact }: { groupId: string; c
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[13px] font-semibold leading-snug">{b.title}</p>
                 <p className="text-[10px] leading-tight text-muted-foreground">
-                  Hedef {b.target} · alt sınır {b.min}
+                  Hedef {b.target}
+                  {b.bab ? " bab" : ""} · alt sınır {b.min}
                   {plan && <span className="text-teal-700 dark:text-teal-400"> · kefaret {kefPages.get(b.id)}</span>}
-                  {b.pages != null && <b className="text-foreground"> · {formatAmount(b.pages, me.unit)}</b>}
+                  {b.pages != null && <b className="text-foreground"> · {formatBookAmount(b.pages, me.unit, b.bab)}</b>}
                 </p>
                 {b.linked?.length ? (
                   <p className="flex items-center gap-0.5 truncate text-[10px] font-semibold leading-tight text-sky-700 dark:text-sky-400" title="Burada işaretlediğin sayfa o gruplara da yansır (orada hedef kadar)">

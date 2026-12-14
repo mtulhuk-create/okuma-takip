@@ -6,7 +6,7 @@ import { authorBadge } from "./author-badge";
 import { fcmEnabled, pushData } from "./fcm";
 import { shownName } from "./names";
 import { notifyUsers } from "./notify";
-import { MINUTE_STEP, formatAmount, kefaretStep, parseBookLogs, penaltyFor, rulesFor, splitKefaret, type BookLog, type ReadUnit } from "./rules";
+import { BAB_PER_PAGE, MINUTE_STEP, formatAmount, isBabBook, kefaretStep, logPages, parseBookLogs, penaltyFor, rulesFor, splitKefaret, toPages, type BookLog, type ReadUnit } from "./rules";
 import { openPeriod, periodFor } from "./schedule";
 
 /** all/min/none: tüm eserler için · pages: toplam sayfa (eserlere sırayla dağıtılır) · book: tek eser */
@@ -117,7 +117,7 @@ export async function submitReading(userId: string, groupId: string, input: Repo
 
   const existing = await db.readingLog.findUnique({ where: { groupId_userId_dayKey: { groupId, userId, dayKey: period.dayKey } } });
   const prev = new Map(parseBookLogs(existing?.books).map((b) => [b.id, b.pages]));
-  let books: BookLog[] = rules.books.map((b) => ({ id: b.id, title: b.title, target: b.targetPages, min: b.minPages, pages: prev.get(b.id) ?? null }));
+  let books: BookLog[] = rules.books.map((b) => ({ id: b.id, title: b.title, target: b.targetPages, min: b.minPages, pages: prev.get(b.id) ?? null, ...(isBabBook(b.title, rules.readUnit) ? { bab: true } : {}) }));
 
   const before = books.map((b) => b.pages);
   // Kefaret okuması: tüm eserler hedefinde + plandaki ek sayfa (eserlere hedefleri oranında dağıtılır)
@@ -133,8 +133,9 @@ export async function submitReading(userId: string, groupId: string, input: Repo
     }
     kefaret = { extra: plan.dailyExtra, planId: plan.id };
     // Her esere en az 5 sayfa (saat hesabında 15 dk), kalanı hedefleri oranında; paylar adımın katı
-    const shares = splitKefaret(plan.dailyExtra, books.map((b) => b.target), kefaretStep(rules.readUnit));
-    books = books.map((b, i) => ({ ...b, pages: b.target + shares[i] }));
+    // Paylar sayfa olarak bölünür; bab eserine bab olarak (1 sayfa = 5 bab) eklenir
+    const shares = splitKefaret(plan.dailyExtra, books.map((b) => toPages(b.target, b.bab)), kefaretStep(rules.readUnit));
+    books = books.map((b, i) => ({ ...b, pages: b.target + (b.bab ? shares[i] * BAB_PER_PAGE : shares[i]) }));
   } else if (input.bookId) {
     const book = books.find((b) => b.id === input.bookId);
     if (!book) throw new Error("Eser bulunamadı");
@@ -150,10 +151,11 @@ export async function submitReading(userId: string, groupId: string, input: Repo
       // Saat hesabı: 15 dakikalık adımlar
       if (!Number.isFinite(left) || left < 0 || left > 1440 || left % MINUTE_STEP) throw new Error("Süreyi 15 dakikanın katı olarak girin (15, 30, 45, 1 saat…)");
     } else if (!Number.isFinite(left) || left < 0 || left > 5000) throw new Error("Geçerli bir sayfa sayısı girin");
+    // Toplam sayfa eserlere hedefleri kadar dağıtılır; bab eserine bab olarak (1 sayfa = 5 bab)
     books = books.map((b, i) => {
-      const p = i === books.length - 1 ? left : Math.min(left, b.target);
+      const p = i === books.length - 1 ? left : Math.min(left, toPages(b.target, b.bab));
       left -= p;
-      return { ...b, pages: p };
+      return { ...b, pages: b.bab ? p * BAB_PER_PAGE : p };
     });
   }
 
@@ -167,7 +169,7 @@ export async function submitReading(userId: string, groupId: string, input: Repo
   }
 
   const snapshot = {
-    pages: books.reduce((s, b) => s + (b.pages ?? 0), 0),
+    pages: logPages(books),
     requiredPages: rules.targetPages,
     minPages: rules.minPages,
     unit: rules.readUnit,

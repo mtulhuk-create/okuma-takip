@@ -1,5 +1,5 @@
 import { AlarmClock, BookOpen, Coins, MessagesSquare } from "lucide-react";
-import { describePenalty, pickRules } from "@/lib/rules";
+import { describePenalty, isBabBook, pickRules } from "@/lib/rules";
 import { minuteToTime } from "@/lib/schedule";
 
 type G = Parameters<typeof pickRules>[0] & { startMinute: number; deadlineMinute: number; chatPolicy?: "ALL" | "ADMINS" };
@@ -19,7 +19,8 @@ export function GroupRules({ group, title }: { group: G; title?: string }) {
             <li key={b.id} className="flex items-center justify-between gap-2 text-sm">
               <span className="truncate font-semibold">{b.title}</span>
               <span className="shrink-0 text-xs text-muted-foreground">
-                günde {b.targetPages} · alt sınır {b.minPages}
+                günde {b.targetPages}
+                {isBabBook(b.title, r.readUnit) ? " bab" : ""} · alt sınır {b.minPages}
               </span>
             </li>
           ))}

@@ -2,7 +2,7 @@ import "server-only";
 import type { Group, Team } from "@prisma/client";
 import { getDb } from "./db";
 import { publish } from "./realtime";
-import { booksOf, parseBookLogs, rulesFor, teamsActive, type BookLog, type ReadUnit } from "./rules";
+import { BAB_PER_PAGE, booksOf, isBabBook, logPages, parseBookLogs, rulesFor, teamsActive, toPages, type BookLog, type ReadUnit } from "./rules";
 import { openPeriod } from "./schedule";
 
 // ---------- Eser adı benzerliği ----------
@@ -150,10 +150,10 @@ export async function propagateLinkedBooks(userId: string, groupId: string, book
   if (!read.length) return;
   const links = await db.bookLink.findMany({ where: { userId, groupId, bookId: { in: read.map((b) => b.id) } } });
   if (!links.length) return;
-  const byGroup = new Map<string, { linkBookId: string; pages: number; full: boolean }[]>();
+  const byGroup = new Map<string, { linkBookId: string; pages: number; full: boolean; bab: boolean }[]>();
   for (const l of links) {
     const b = read.find((x) => x.id === l.bookId)!;
-    byGroup.set(l.linkGroupId, [...(byGroup.get(l.linkGroupId) ?? []), { linkBookId: l.linkBookId, pages: b.pages!, full: b.pages! >= b.target }]);
+    byGroup.set(l.linkGroupId, [...(byGroup.get(l.linkGroupId) ?? []), { linkBookId: l.linkBookId, pages: b.pages!, full: b.pages! >= b.target, bab: !!b.bab }]);
   }
   for (const [gid, items] of byGroup) {
     const member = await db.groupMember.findUnique({ where: { groupId_userId: { groupId: gid, userId } }, include: { group: { include: { teams: true } } } });
@@ -164,21 +164,24 @@ export async function propagateLinkedBooks(userId: string, groupId: string, book
     const existing = await db.readingLog.findUnique({ where: { groupId_userId_dayKey: { groupId: gid, userId, dayKey: period.dayKey } } });
     const prev = new Map(parseBookLogs(existing?.books).map((b) => [b.id, b.pages]));
     let changed = false;
-    const next: BookLog[] = rules.books.map((b) => {
+    const next: BookLog[] = rules.books.map((src) => {
+      const b = { ...src, ...(isBabBook(src.title, rules.readUnit) ? { bab: true as const } : {}) };
       const cur = prev.get(b.id) ?? null;
       const item = items.find((i) => i.linkBookId === b.id);
-      if (!item) return { id: b.id, title: b.title, target: b.targetPages, min: b.minPages, pages: cur };
+      if (!item) return { id: b.id, title: b.title, target: b.targetPages, min: b.minPages, ...(b.bab ? { bab: true } : {}), pages: cur };
       // Hesapları farklı gruplar (sayfa ↔ saat): yalnızca hedefi tam okunduysa öbüründe de hedef sayılır
-      if (rules.readUnit !== unit && !item.full) return { id: b.id, title: b.title, target: b.targetPages, min: b.minPages, pages: cur };
-      const val = rules.readUnit !== unit ? b.targetPages : Math.min(item.pages, b.targetPages);
+      if (rules.readUnit !== unit && !item.full) return { id: b.id, title: b.title, target: b.targetPages, min: b.minPages, ...(b.bab ? { bab: true } : {}), pages: cur };
+      // Bab ↔ sayfa eşleşmesinde miktar çevrilir (5 bab = 1 sayfa)
+      const same = item.bab === !!b.bab ? item.pages : b.bab ? item.pages * BAB_PER_PAGE : toPages(item.pages, true);
+      const val = rules.readUnit !== unit ? b.targetPages : Math.min(same, b.targetPages);
       if (cur == null || val > cur) {
         changed = true;
-        return { id: b.id, title: b.title, target: b.targetPages, min: b.minPages, pages: val };
+        return { id: b.id, title: b.title, target: b.targetPages, min: b.minPages, ...(b.bab ? { bab: true } : {}), pages: val };
       }
-      return { id: b.id, title: b.title, target: b.targetPages, min: b.minPages, pages: cur };
+      return { id: b.id, title: b.title, target: b.targetPages, min: b.minPages, ...(b.bab ? { bab: true } : {}), pages: cur };
     });
     if (!changed) continue;
-    const snapshot = { pages: next.reduce((s, b) => s + (b.pages ?? 0), 0), requiredPages: rules.targetPages, minPages: rules.minPages, unit: rules.readUnit, books: next };
+    const snapshot = { pages: logPages(next), requiredPages: rules.targetPages, minPages: rules.minPages, unit: rules.readUnit, books: next };
     await db.readingLog.upsert({
       where: { groupId_userId_dayKey: { groupId: gid, userId, dayKey: period.dayKey } },
       create: { groupId: gid, userId, dayKey: period.dayKey, ...snapshot },

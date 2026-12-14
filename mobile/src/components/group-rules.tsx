@@ -2,7 +2,7 @@ import { AlarmClock, BookOpen, Coins, MessagesSquare } from "lucide-react-native
 import { Text, View } from "react-native";
 import { minuteToTime } from "@/lib/format";
 import { fonts, useColors } from "@/lib/theme";
-import { booksOf, describePenalty, type Rules } from "@/lib/types";
+import { booksOf, describePenalty, isBabBook, type Rules } from "@/lib/types";
 import { Card, Muted, Row } from "./ui";
 
 export function GroupRules({ rules, startMinute, deadlineMinute, chatPolicy, title }: { rules: Omit<Rules, "books"> & { books?: unknown }; startMinute: number; deadlineMinute: number; chatPolicy?: "ALL" | "ADMINS"; title?: string }) {
@@ -27,7 +27,8 @@ export function GroupRules({ rules, startMinute, deadlineMinute, chatPolicy, tit
               {b.title}
             </Text>
             <Muted>
-              günde {b.targetPages} · alt sınır {b.minPages}
+              günde {b.targetPages}
+              {isBabBook(b.title, rules.readUnit) ? " bab" : ""} · alt sınır {b.minPages}
             </Muted>
           </Row>
         ))}
