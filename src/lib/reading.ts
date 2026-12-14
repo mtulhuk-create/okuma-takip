@@ -6,7 +6,7 @@ import { authorBadge } from "./author-badge";
 import { fcmEnabled, pushData } from "./fcm";
 import { shownName } from "./names";
 import { notifyUsers } from "./notify";
-import { BAB_PER_PAGE, MINUTE_STEP, formatAmount, isBabBook, kefaretStep, logPages, parseBookLogs, penaltyFor, rulesFor, splitKefaret, toPages, type BookLog, type ReadUnit } from "./rules";
+import { ALL_BOOKS_ID, BAB_PER_PAGE, MINUTE_STEP, formatAmount, isBabBook, kefaretStep, logPages, parseBookLogs, penaltyFor, rulesFor, splitKefaret, toPages, type BookLog, type ReadUnit } from "./rules";
 import { openPeriod, periodFor } from "./schedule";
 
 /** all/min/none: tüm eserler için · pages: toplam sayfa (eserlere sırayla dağıtılır) · book: tek eser */
@@ -76,7 +76,8 @@ function notifyMark(group: Group & { teams: Team[] }, userId: string, dayKey: st
         );
       }
       // İşaretleyenin kendi cihazları: hatırlatmalar iptal, kartındaki seçili butonlar güncel
-      const books = parseBookLogs(log?.books).map((b) => ({ id: b.id, pages: b.pages }));
+      // "*": eski telefonların "Tüm eserler" satırı (günün toplam sayfası)
+      const books = [...parseBookLogs(log?.books).map((b) => ({ id: b.id, pages: b.pages })), ...(log && parseBookLogs(log.books).length > 1 ? [{ id: ALL_BOOKS_ID, pages: log.pages }] : [])];
       jobs.push(pushData([userId], { type: "reported", groupId: group.id, dayKey, reported: log ? "1" : "0", books: JSON.stringify(books), kefaretOn: log && log.kefaret > 0 ? "1" : "0" }));
     }
     await Promise.allSettled(jobs);

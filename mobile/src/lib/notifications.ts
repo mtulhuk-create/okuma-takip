@@ -8,7 +8,8 @@ import { Platform } from "react-native";
 import { API_URL } from "./config";
 import { enqueue } from "./offline";
 import { LITE } from "./variant";
-import { formatAmount, type DayCard } from "./types";
+import * as Application from "expo-application";
+import { formatAmount, toPages, type DayCard } from "./types";
 import { dayCardNotificationAvailable, hideDayCardNotification, scheduleDayCardNotificationsJson, setDayCardNotify, showDayCardNotification, type DayCardPayload } from "../../modules/day-card-notification";
 
 export const REPORT_CATEGORY = "REPORT";
@@ -124,6 +125,44 @@ export function setDayCards(groups: { group: { id: string; name: string }; card:
   if (lastSchedule) showTodaySticky(lastSchedule).catch(() => {});
 }
 
+/** 3.2.0 öncesi native kart: kapalı kart yalnızca ilk eseri gösterir ve bab bilmez (3.1.9 için küçük güncellemeyle düzeltme) */
+const OLD_NATIVE = (() => {
+  const [a = 0, b = 0, c = 0] = (Application.nativeApplicationVersion ?? "0").split(".").map((x) => Number(x) || 0);
+  return a * 10000 + b * 100 + c < 30200;
+})();
+
+type PayloadBook = DayCardPayload["books"][number];
+/**
+ * Eski native kart için: bab eseri sayfaya çevrilir (adında bab yazar), birden çok eserde en üste
+ * "Tüm eserler" satırı eklenir. Kapalı kart bu satırı gösterir; butonları (eser kimliği boş) tüm eserleri işaretler.
+ */
+function legacyBooks(books: PayloadBook[]): PayloadBook[] {
+  const conv = books.map((b) =>
+    b.bab
+      ? {
+          id: b.id,
+          title: `${b.title} (${b.target} bab)`,
+          target: toPages(b.target, true),
+          min: toPages(b.min, true),
+          pages: b.pages == null ? null : toPages(b.pages, true),
+          ...(b.kefPages != null ? { kefPages: toPages(b.kefPages, true) } : {}),
+        }
+      : b,
+  );
+  if (conv.length < 2) return conv;
+  const sum = (f: (b: PayloadBook) => number) => conv.reduce((n, b) => n + f(b), 0);
+  // Kimlik "*": sunucu bu satırdaki seçimi tüm eserlere uygular (boş kimlik kartı eser listesiyle değiştirtirdi)
+  const all: PayloadBook = {
+    id: "*",
+    title: `Tüm eserler · ${conv.length} eser`,
+    target: sum((b) => b.target),
+    min: sum((b) => b.min),
+    pages: conv.every((b) => b.pages != null) ? sum((b) => b.pages ?? 0) : null,
+    ...(conv.some((b) => b.kefPages != null) ? { kefPages: sum((b) => b.kefPages ?? b.target) } : {}),
+  };
+  return [all, ...conv];
+}
+
 /**
  * Uygulamadaki gün kartının özü: başlık, kalan süre, ilerleme, kefaret ve eser butonları + çentikler.
  * Gelecek günler için (gün başı alarmı) eserler bugünkü karttan, okuma bilgisi boş olarak alınır.
@@ -174,7 +213,7 @@ function dayCardPayload(g: Schedule["groups"][number], p: Schedule["groups"][num
     total,
     kefCount,
     seg,
-    books,
+    books: OLD_NATIVE ? legacyBooks(books) : books,
     plan: !!plan,
     kefaretOn: !!me?.kefaret,
     unit,

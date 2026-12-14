@@ -194,6 +194,12 @@ export function describePenalty(r: Pick<Rules, "penaltyMode" | "penaltyAmount" |
   return r.minDiscount > 0 ? `${r.penaltyAmount} TL · alt sınırda %${r.minDiscount} indirim` : `${r.penaltyAmount} TL / gün`;
 }
 
+/**
+ * "Tüm eserler" satırının kimliği: eski (3.2.0 öncesi) telefonların bildirim kartında en üstte durur;
+ * bu kimlikle gelen eser seçimi tüm eserlere uygulanır, yanıtta bu satıra günün toplam sayfası döner.
+ */
+export const ALL_BOOKS_ID = "*";
+
 /** Günlük kayıtta eser bazında okunan sayfa (bab: eserin miktarları bab, toplamda 5 bab = 1 sayfa) */
 export type BookLog = { id: string; title: string; pages: number | null; target: number; min: number; bab?: boolean };
 /** Günün toplam okunan sayfası (bab eserleri sayfaya çevrilir) */
