@@ -7,7 +7,7 @@ import { useOfflineQueue } from "@/lib/offline";
 import { formatDayLong, formatClock } from "@/lib/format";
 import { fonts, KEFARET, radius, STATE, useColors } from "@/lib/theme";
 import { NOTICE_MS, useCardNotice } from "@/lib/card-notice";
-import { formatAmount, type BadgeTag, type DayCard as Card, type ReadUnit } from "@/lib/types";
+import { formatAmount, type BadgeTag, type DayCard as Card, type ReadUnit, formatBookAmount } from "@/lib/types";
 import { Countdown } from "./countdown";
 import { Avatar, EdgeNotches, Row, TIER_COLORS } from "./ui";
 
@@ -112,9 +112,10 @@ export function ReportControls({ groupId, card, compact, onDone }: { groupId: st
                   {b.title}
                 </Text>
                 <Text style={{ fontFamily: fonts.regular, fontSize: 10, color: c.mutedForeground }}>
-                  Hedef {b.target} · alt sınır {b.min}
+                  Hedef {b.target}
+                  {b.bab ? " bab" : ""} · alt sınır {b.min}
                   {plan ? <Text style={{ color: KEFARET }}> · kefaret {kefPages.get(b.id)}</Text> : null}
-                  {b.pages != null ? <Text style={{ fontFamily: fonts.semibold, color: c.foreground }}> · {formatAmount(b.pages, me.unit)}</Text> : null}
+                  {b.pages != null ? <Text style={{ fontFamily: fonts.semibold, color: c.foreground }}> · {formatBookAmount(b.pages, me.unit, b.bab)}</Text> : null}
                 </Text>
                 {b.linked?.length ? (
                   <Row gap={3}>

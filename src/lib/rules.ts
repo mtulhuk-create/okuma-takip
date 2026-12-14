@@ -83,6 +83,21 @@ export function formatAmount(n: number, unit: ReadUnit | null | undefined, long 
   return long ? `${n} sayfa` : `${n} sf`;
 }
 
+/**
+ * Bab hesabı: Cevşen-i Kebîr sayfa değil bab ile okunur (toplam 100 bab; 5 bab = 1 sayfa).
+ * Eserin hedefi, alt sınırı ve okunan miktarı bab olarak saklanır; günün toplamı hesaplanırken sayfaya çevrilir.
+ * Saat hesabındaki gruplarda bab yoktur (dakika).
+ */
+export const BAB_PER_PAGE = 5;
+export const BAB_BOOKS = ["Cevşen-i Kebîr"];
+export const isBabBook = (title: string, unit?: ReadUnit | null) => unit !== "MINUTES" && BAB_BOOKS.includes(title.trim());
+/** Eser miktarını sayfaya çevirir (bab eserinde 5 bab = 1 sayfa) */
+export const toPages = (n: number, bab?: boolean) => (bab ? Math.round(n / BAB_PER_PAGE) : n);
+/** Eser miktarını birimiyle yazar: bab eserinde "25 bab", değilse formatAmount */
+export function formatBookAmount(n: number, unit: ReadUnit | null | undefined, bab?: boolean, long = false) {
+  return bab ? `${n} bab` : formatAmount(n, unit, long);
+}
+
 /** Birimin adı (cümle içinde): "sayfa" / "dakika" */
 export const unitWord = (unit: ReadUnit | null | undefined) => (unit === "MINUTES" ? "dakika" : "sayfa");
 type TeamLike = RulesRow & { id: string; name: string };
@@ -106,8 +121,9 @@ export const pickRules = (r: RulesRow): Rules => {
   return {
     penaltyMode: r.penaltyMode,
     readUnit: r.readUnit === "MINUTES" ? "MINUTES" : "PAGES",
-    targetPages: books.reduce((s, b) => s + b.targetPages, 0),
-    minPages: books.reduce((s, b) => s + b.minPages, 0),
+    // Bab eserleri sayfaya çevrilerek toplanır
+    targetPages: books.reduce((s, b) => s + toPages(b.targetPages, isBabBook(b.title, r.readUnit)), 0),
+    minPages: books.reduce((s, b) => s + toPages(b.minPages, isBabBook(b.title, r.readUnit)), 0),
     penaltyAmount: r.penaltyAmount,
     minDiscount: r.minDiscount,
     books,
@@ -178,8 +194,10 @@ export function describePenalty(r: Pick<Rules, "penaltyMode" | "penaltyAmount" |
   return r.minDiscount > 0 ? `${r.penaltyAmount} TL · alt sınırda %${r.minDiscount} indirim` : `${r.penaltyAmount} TL / gün`;
 }
 
-/** Günlük kayıtta eser bazında okunan sayfa */
-export type BookLog = { id: string; title: string; pages: number | null; target: number; min: number };
+/** Günlük kayıtta eser bazında okunan sayfa (bab: eserin miktarları bab, toplamda 5 bab = 1 sayfa) */
+export type BookLog = { id: string; title: string; pages: number | null; target: number; min: number; bab?: boolean };
+/** Günün toplam okunan sayfası (bab eserleri sayfaya çevrilir) */
+export const logPages = (books: { pages: number | null; bab?: boolean }[]) => books.reduce((s, b) => s + toPages(b.pages ?? 0, b.bab), 0);
 export function parseBookLogs(v: unknown): BookLog[] {
   return Array.isArray(v) ? (v as BookLog[]).filter((b) => b && typeof b.id === "string") : [];
 }

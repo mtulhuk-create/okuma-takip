@@ -23,7 +23,19 @@ export function formatAmount(n: number, unit: ReadUnit | null | undefined, long 
   if (unit === "MINUTES") return formatMinutes(n);
   return long ? `${n} sayfa` : `${n} sf`;
 }
-export type BookLog = { id: string; title: string; pages: number | null; target: number; min: number; /** başka gruplarla "aynı eser" bağı */ linked?: string[] };
+/**
+ * Bab hesabı: Cevşen-i Kebîr sayfa değil bab ile okunur (toplam 100 bab; 5 bab = 1 sayfa).
+ * Eserin miktarları bab; günün toplamında sayfaya çevrilir. Saat hesabında bab yoktur.
+ */
+export const BAB_PER_PAGE = 5;
+export const BAB_BOOKS = ["Cevşen-i Kebîr"];
+export const isBabBook = (title: string, unit?: ReadUnit | null) => unit !== "MINUTES" && BAB_BOOKS.includes(title.trim());
+export const toPages = (n: number, bab?: boolean) => (bab ? Math.round(n / BAB_PER_PAGE) : n);
+/** Eser miktarı birimiyle: bab eserinde "25 bab" */
+export function formatBookAmount(n: number, unit: ReadUnit | null | undefined, bab?: boolean, long = false) {
+  return bab ? `${n} bab` : formatAmount(n, unit, long);
+}
+export type BookLog = { id: string; title: string; pages: number | null; target: number; min: number; /** başka gruplarla "aynı eser" bağı */ linked?: string[]; /** miktarlar bab (5 bab = 1 sayfa) */ bab?: boolean };
 
 /** Eser listesi yoksa (eski gruplar) toplam hedef tek eser sayılır */
 export function booksOf(r: { targetPages: number; minPages: number; books?: unknown }): Book[] {

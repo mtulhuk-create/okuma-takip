@@ -160,7 +160,7 @@ function dayCardPayload(g: Schedule["groups"][number], p: Schedule["groups"][num
     // Sunucunun dağıtımı (her esere en az 5 sayfa) varsa o; yoksa eski hesap
     const share = !plan ? 0 : plan.shares && b.id ? (plan.shares[b.id] ?? 0) : i === list.length - 1 ? left : Math.min(left, Math.floor((plan.dailyExtra * b.target) / sum / step) * step);
     left -= share;
-    return { id: b.id, title: b.title, target: b.target, min: b.min, pages: b.pages, ...(plan ? { kefPages: b.target + share } : {}) };
+    return { id: b.id, title: b.title, target: b.target, min: b.min, pages: b.pages, ...(b.bab ? { bab: true } : {}), ...(plan ? { kefPages: b.target + share } : {}) };
   });
   return {
     id: g.groupId,

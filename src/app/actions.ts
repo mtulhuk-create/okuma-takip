@@ -15,7 +15,7 @@ import { isCatalogBook } from "@/lib/catalog";
 import { discountPenalties, ensureAdmin, extendDue, kickForDue } from "@/lib/dues";
 import { groupAdminIds, notifyUsers } from "@/lib/notify";
 import { canPost, replyTarget, replyView } from "@/lib/chat";
-import { booksOf, formatAmount, teamsActive } from "@/lib/rules";
+import { BAB_PER_PAGE, booksOf, formatAmount, isBabBook, teamsActive, toPages } from "@/lib/rules";
 import { publish } from "@/lib/realtime";
 import { pushData } from "@/lib/fcm";
 import { authorBadge } from "@/lib/author-badge";
@@ -61,10 +61,12 @@ function validateRules(r: Record<string, unknown>, label = "", keepTitles?: Set<
     const t = amount(b.targetPages, minutes ? 15 : 1, `"${title}" günlük hedefi`);
     const m = amount(b.minPages, 0, `"${title}" alt sınırı`);
     if (m > t) throw new Error(`${label}"${title}" için alt sınır hedeften büyük olamaz`);
+    // Bab hesabı (Cevşen): 5 bab = 1 sayfa, miktarlar 5'in katı
+    if (isBabBook(title, readUnit) && (t % BAB_PER_PAGE || m % BAB_PER_PAGE)) throw new Error(`${label}"${title}" bab ile okunur: hedef ve alt sınır 5'in katı olmalı (5 bab = 1 sayfa)`);
     return { id: typeof b.id === "string" && b.id ? b.id.slice(0, 40) : crypto.randomUUID().slice(0, 12), title, targetPages: t, minPages: m };
   });
-  const targetPages = books.length ? books.reduce((s, b) => s + b.targetPages, 0) : amount(r.targetPages, minutes ? 15 : 1, "Günlük hedef");
-  const minPages = books.length ? books.reduce((s, b) => s + b.minPages, 0) : amount(r.minPages, 0, "Alt sınır");
+  const targetPages = books.length ? books.reduce((s, b) => s + toPages(b.targetPages, isBabBook(b.title, readUnit)), 0) : amount(r.targetPages, minutes ? 15 : 1, "Günlük hedef");
+  const minPages = books.length ? books.reduce((s, b) => s + toPages(b.minPages, isBabBook(b.title, readUnit)), 0) : amount(r.minPages, 0, "Alt sınır");
   if (minPages > targetPages) throw new Error(`${label}Alt sınır günlük hedeften büyük olamaz`);
   return {
     penaltyMode,

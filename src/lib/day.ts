@@ -2,7 +2,7 @@ import "server-only";
 import type { Group, Team } from "@prisma/client";
 import { linkedGroupNames } from "./book-links";
 import { getDb } from "./db";
-import { categoryOf, kefaretStep, parseBookLogs, penaltyFor, rulesFor, splitKefaret, teamTiers, type BookLog, type ReadUnit, type Tier } from "./rules";
+import { BAB_PER_PAGE, categoryOf, isBabBook, kefaretStep, parseBookLogs, penaltyFor, rulesFor, splitKefaret, teamTiers, toPages, type BookLog, type ReadUnit, type Tier } from "./rules";
 import { activeBadges, type BadgeTag } from "./badges";
 import { memberStreaks, streakTag } from "./history";
 import { periodFor } from "./schedule";
@@ -95,7 +95,7 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
       const min = log ? log.minPages : r.minPages;
       if (m.userId === meId) {
         const logged = new Map(parseBookLogs(log?.books).map((b) => [b.id, b]));
-        const books = r.books.map((b) => ({ id: b.id, title: b.title, target: b.targetPages, min: b.minPages, pages: logged.get(b.id)?.pages ?? null, linked: linked.get(b.id) }));
+        const books = r.books.map((b) => ({ id: b.id, title: b.title, target: b.targetPages, min: b.minPages, pages: logged.get(b.id)?.pages ?? null, linked: linked.get(b.id), ...(isBabBook(b.title, r.readUnit) ? { bab: true } : {}) }));
         // Eser bazında kaydı olmayan eski bildirimler tek esere yazılır
         if (log && !logged.size && books.length === 1) books[0].pages = log.pages;
         card.me = {
@@ -120,7 +120,8 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
                   startDay: plan.startDay,
                   discountPercent: plan.discountPercent,
                   usedDays,
-                  shares: Object.fromEntries(splitKefaret(plan.dailyExtra, books.map((b) => b.target), kefaretStep(r.readUnit)).map((x, i) => [books[i].id, x])),
+                  // Esere düşen ek okuma eserin biriminde (bab eserine bab: 1 sayfa = 5 bab)
+                  shares: Object.fromEntries(splitKefaret(plan.dailyExtra, books.map((b) => toPages(b.target, b.bab)), kefaretStep(r.readUnit)).map((x, i) => [books[i].id, books[i].bab ? x * BAB_PER_PAGE : x])),
                 }
               : null,
         };

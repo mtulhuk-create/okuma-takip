@@ -3,7 +3,7 @@ import { AlarmClock, AtSign, BookOpen, ChevronDown, Globe, Landmark, Lock, Penci
 import { useState } from "react";
 import { Pressable, Switch, Text, View } from "react-native";
 import { fonts, useColors } from "@/lib/theme";
-import { booksOf, formatAmount, type Group, type Rules } from "@/lib/types";
+import { booksOf, formatAmount, isBabBook, toPages, type Group, type Rules } from "@/lib/types";
 import { TimeField } from "./pickers";
 import { RulesEditor } from "./rules-editor";
 import { Button, Card, Input, Muted, Row, Segmented } from "./ui";
@@ -14,7 +14,7 @@ type TeamDraft = Rules & { id?: string; name: string; key: string };
 const DEFAULT_RULES: Rules = { penaltyMode: "FIXED", readUnit: "PAGES", targetPages: 20, minPages: 10, penaltyAmount: 20, minDiscount: 50, books: [{ id: "kitap1", title: "Risale-i Nur Külliyatı", targetPages: 20, minPages: 10 }] };
 const pick = (r: Omit<Rules, "books"> & { books?: unknown }): Rules => {
   const books = booksOf(r);
-  return { penaltyMode: r.penaltyMode, readUnit: r.readUnit === "MINUTES" ? "MINUTES" : "PAGES", targetPages: books.reduce((s, b) => s + b.targetPages, 0), minPages: books.reduce((s, b) => s + b.minPages, 0), penaltyAmount: r.penaltyAmount, minDiscount: r.minDiscount, books };
+  return { penaltyMode: r.penaltyMode, readUnit: r.readUnit === "MINUTES" ? "MINUTES" : "PAGES", targetPages: books.reduce((s, b) => s + toPages(b.targetPages, isBabBook(b.title, r.readUnit)), 0), minPages: books.reduce((s, b) => s + toPages(b.minPages, isBabBook(b.title, r.readUnit)), 0), penaltyAmount: r.penaltyAmount, minDiscount: r.minDiscount, books };
 };
 
 /** Ayar bölümü: başlıkta güncel ayarın özeti; düzenlemede kapalı başlar, dokununca açılır */

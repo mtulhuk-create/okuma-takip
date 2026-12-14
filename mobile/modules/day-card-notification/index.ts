@@ -3,7 +3,7 @@
 import { requireOptionalNativeModule } from "expo-modules-core";
 
 /** Kart satırı: eser ve yanındaki küçük butonlar (kefaret · okudum · alt sınır · okumadım) */
-export type DayCardBook = { id: string; title: string; target: number; min: number; pages: number | null; kefPages?: number };
+export type DayCardBook = { id: string; title: string; target: number; min: number; pages: number | null; kefPages?: number; /** miktarlar bab (5 bab = 1 sayfa) */ bab?: boolean };
 export type DayCardPayload = {
   id: string;
   dayKey: string;

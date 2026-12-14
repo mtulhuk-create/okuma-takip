@@ -27,6 +27,7 @@ object DayCardRenderer {
 
   /** Miktar: sayfa hesabında "50 sf", saat hesabında "1 sa 15 dk" (short: çentiğe sığsın diye "1sa15") */
   fun amount(n: Int, unit: String, short: Boolean = false): String {
+    if (unit == "BAB") return "$n bab"
     if (unit != "MINUTES") return "$n sf"
     val h = n / 60
     val m = n % 60
@@ -210,7 +211,8 @@ object DayCardRenderer {
       val min = b.optInt("min")
       val kefPages = if (b.has("kefPages")) b.optInt("kefPages") else target
       val pages = if (b.isNull("pages")) null else b.optInt("pages")
-      val unit = p.optString("unit", "PAGES")
+      // Bab eseri (Cevşen): miktarlar bab yazılır
+      val unit = if (b.optBoolean("bab")) "BAB" else p.optString("unit", "PAGES")
       row.setTextViewText(R.id.book_title, b.optString("title"))
       if (widget) CardWidgets.tint(context, row, listOf(R.id.book_title), if (wide) listOf(R.id.book_info) else emptyList())
       if (wide) {
@@ -285,12 +287,14 @@ object DayCardRenderer {
     var anyKef = false
     for (i in 0 until books.length()) {
       val b = books.getJSONObject(i)
-      val t = b.optInt("target")
+      // Bab eseri toplamda sayfaya çevrilir (5 bab = 1 sayfa)
+      val pg = { n: Int -> if (b.optBoolean("bab")) Math.round(n / 5f) else n }
+      val t = pg(b.optInt("target"))
       target += t
-      min += b.optInt("min")
+      min += pg(b.optInt("min"))
       if (b.has("kefPages")) anyKef = true
-      kef += if (b.has("kefPages")) b.optInt("kefPages") else t
-      if (b.isNull("pages") || !b.has("pages")) known = false else pages += b.optInt("pages")
+      kef += if (b.has("kefPages")) pg(b.optInt("kefPages")) else t
+      if (b.isNull("pages") || !b.has("pages")) known = false else pages += pg(b.optInt("pages"))
     }
     return JSONObject().apply {
       put("id", "")
