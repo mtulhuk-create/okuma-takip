@@ -56,14 +56,8 @@ function notifyMark(group: Group & { teams: Team[] }, userId: string, dayKey: st
     const others = members.filter((m) => m.userId !== userId).map((m) => m.userId);
     const name = shownName(user, group.nameDisplay);
     const jobs: Promise<unknown>[] = [];
-    if (log && others.length) {
-      const label = markLabel(log, group.dayDetails);
-      // Aynı kişinin art arda işaretlemeleri tek bildirimde güncellenir
-      jobs.push(notifyUsers(others, { title: `📖 ${group.name}`, body: `${name}: ${label}`, url: `/gruplar/${group.id}`, tag: `mark-${group.id}-${userId}`, renotify: true }, { push: true }));
-      // Kimlik, mesaj akışındaki (aralıklı kontrol) kimlikle aynı: telefonda iki kez gösterilmez
-      const badge = await authorBadge(group.id, userId).catch(() => null);
-      jobs.push(pushData(others, { type: "msg", id: `mark-${log.id}-${log.updatedAt.getTime()}`, groupId: group.id, groupName: group.name, author: name, text: label, createdAt: log.updatedAt.toISOString(), ...(badge ?? {}) }));
-    }
+    // Üyelere bildirim ayrı: kısa bir bekleme sonrası yalnızca son ve nihai durum gider (notifyMembersLater)
+    if (log && others.length) jobs.push(notifyMembersLater(group, userId, dayKey, log, name, others));
     if (fcmEnabled()) {
       // Sabit gün kartı: gruptaki herkesin kartındaki çubuk ve sayılar
       const { getDayCards } = await import("./day");
@@ -87,6 +81,36 @@ function notifyMark(group: Group & { teams: Team[] }, userId: string, dayKey: st
   } catch {
     // İstek dışında çağrıldıysa (test, cron) bildirim atlanır
   }
+}
+
+/** Üyelere okuma bildirimi gitmeden önceki bekleme: yanlışlıkla basma / geri alma üyeleri meşgul etmesin */
+export const MARK_NOTIFY_DELAY_MS = 25_000;
+
+/** Üyelere bildirilecek nihai durum mu: tüm eserler bildirildi ve hedef / alt sınır okundu ya da kefaret */
+export function isFinalMark(l: { pages: number; minPages: number; kefaret: number; books: unknown }) {
+  if (parseBookLogs(l.books).some((b) => b.pages == null)) return false;
+  return l.kefaret > 0 || (l.pages > 0 && l.pages >= l.minPages);
+}
+
+/**
+ * Üyelere "Ad: Okudu · 50 sf" bildirimi. Hemen gitmez: bekleme sonunda kayıt hâlâ aynıysa (arada yeni basış,
+ * geri alma yoksa) ve kişi günün nihai durumuna ulaştıysa (tüm eserler bildirildi; hedef, alt sınır ya da kefaret) gider.
+ * Okumadı ve yarım (eser eser) işaretlemeler üyelere bildirilmez.
+ */
+async function notifyMembersLater(group: Group & { teams: Team[] }, userId: string, dayKey: string, log: MarkLog, name: string, others: string[]) {
+  await new Promise((r) => setTimeout(r, MARK_NOTIFY_DELAY_MS));
+  const db = getDb();
+  const cur = await db.readingLog.findUnique({ where: { groupId_userId_dayKey: { groupId: group.id, userId, dayKey } } });
+  if (!cur || cur.id !== log.id || cur.updatedAt.getTime() !== log.updatedAt.getTime()) return; // geri alındı ya da sonra değişti
+  if (!isFinalMark(cur)) return; // eserlerin hepsi bildirilmedi ya da okumadı / alt sınırın altı
+  const label = markLabel(cur, group.dayDetails);
+  const jobs: Promise<unknown>[] = [notifyUsers(others, { title: `📖 ${group.name}`, body: `${name}: ${label}`, url: `/gruplar/${group.id}`, tag: `mark-${group.id}-${userId}`, renotify: true }, { push: true })];
+  if (fcmEnabled()) {
+    // Kimlik, mesaj akışındaki (aralıklı kontrol) kimlikle aynı: telefonda iki kez gösterilmez
+    const badge = await authorBadge(group.id, userId).catch(() => null);
+    jobs.push(pushData(others, { type: "msg", id: `mark-${cur.id}-${cur.updatedAt.getTime()}`, groupId: group.id, groupName: group.name, author: name, text: label, createdAt: cur.updatedAt.toISOString(), ...(badge ?? {}) }));
+  }
+  await Promise.allSettled(jobs);
 }
 
 /** Çevrimdışı işlemler gün kapandıktan en fazla bu kadar sonra kabul edilir */

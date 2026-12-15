@@ -1,23 +1,81 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Bugünün kartı widget'ı: grup adı ve kalan süre, gün çubuğu, eserler ve okudum butonları; kapalıyken sıradaki gün -->
+<!--
+  Bugünün kartı widget'ı: uygulamadaki gün kartının sıkı hâli. Üstte okuma günü, grup ve kalan süre;
+  durum çubuğu ve sayı, isimler (durum renginde), eserler ve tüm eserler için Kefaret / Okudum / Alt sınır / Okumadım.
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/wg_root"
   android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_vertical"
-  android:background="@drawable/okuma_card_widget_bg" android:paddingLeft="14dp" android:paddingRight="14dp" android:paddingTop="12dp" android:paddingBottom="12dp">
+  android:background="@drawable/okuma_card_widget_bg" android:paddingLeft="12dp" android:paddingRight="12dp" android:paddingTop="9dp" android:paddingBottom="9dp">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:text="BUGÜNÜN KARTI"
-              android:letterSpacing="0.08" android:textColor="@color/okuma_primary" android:textSize="9.5sp" android:textStyle="bold" />
+            <TextView android:id="@+id/dw_kicker" android:layout_width="match_parent" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
+              android:text="OKUMA GÜNÜ" android:letterSpacing="0.08" android:textColor="@color/okuma_primary" android:textSize="9sp" android:textStyle="bold" />
             <TextView android:id="@+id/dw_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp"
               android:fontFamily="serif" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false"
-              android:text="Okuma Takip" android:textColor="@color/okuma_fg" android:textSize="16sp" android:textStyle="bold" />
+              android:text="Okuma Takip" android:textColor="@color/okuma_fg" android:textSize="15sp" android:textStyle="bold" />
         </LinearLayout>
-        <Chronometer android:id="@+id/wg_count" android:layout_width="wrap_content" android:layout_height="26dp" android:layout_marginLeft="8dp" android:gravity="center"
-          android:background="@drawable/okuma_w_pill_day" android:paddingLeft="10dp" android:paddingRight="10dp" android:includeFontPadding="false"
-          android:fontFeatureSettings="tnum" android:maxLines="1" android:textColor="@color/okuma_primary" android:textSize="12sp" android:textStyle="bold" android:visibility="gone" />
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="8dp" android:orientation="vertical" android:gravity="end">
+            <Chronometer android:id="@+id/wg_count" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false"
+              android:fontFeatureSettings="tnum" android:maxLines="1" android:textColor="@color/okuma_fg" android:textSize="14sp" android:textStyle="bold" android:visibility="gone" />
+            <TextView android:id="@+id/dw_deadline" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:includeFontPadding="false"
+              android:maxLines="1" android:textColor="@color/okuma_muted" android:textSize="9.5sp" android:visibility="gone" />
+        </LinearLayout>
     </LinearLayout>
-    <FrameLayout android:id="@+id/wg_body" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" />
-    <TextView android:id="@+id/dw_status" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp"
-      android:maxLines="1" android:ellipsize="end" android:textColor="@color/okuma_primary" android:textSize="11sp" android:textStyle="bold" android:visibility="gone" />
+    <LinearLayout android:id="@+id/dw_body" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="7dp" android:orientation="horizontal" android:gravity="center_vertical">
+            <FrameLayout android:layout_width="0dp" android:layout_height="6dp" android:layout_weight="1" android:layout_marginRight="8dp">
+                <ProgressBar android:id="@+id/bar_none" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent"
+                  android:layout_height="match_parent" android:progressDrawable="@drawable/okuma_bar_none" />
+                <ProgressBar android:id="@+id/bar_min" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent"
+                  android:layout_height="match_parent" android:progressDrawable="@drawable/okuma_bar_min" />
+                <ProgressBar android:id="@+id/bar_read" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent"
+                  android:layout_height="match_parent" android:progressDrawable="@drawable/okuma_bar_read" />
+                <ProgressBar android:id="@+id/bar_kef" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent"
+                  android:layout_height="match_parent" android:progressDrawable="@drawable/okuma_bar_kef" />
+            </FrameLayout>
+            <TextView android:id="@+id/count" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false"
+              android:fontFeatureSettings="tnum" android:textColor="@color/okuma_fg" android:textSize="12sp" android:textStyle="bold" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/dw_names" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:orientation="vertical" />
+        <TextView android:id="@+id/dw_books" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:includeFontPadding="false"
+          android:maxLines="1" android:ellipsize="end" android:textColor="@color/okuma_muted" android:textSize="10.5sp" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:orientation="horizontal">
+        <LinearLayout android:id="@+id/dwb_kefaret" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1"
+          android:gravity="center" android:orientation="vertical" android:background="@drawable/okuma_chip_kefaret_on">
+            <TextView android:id="@+id/dwl_kefaret" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1"
+              android:text="Kefaret" android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold" />
+            <TextView android:id="@+id/dwa_kefaret" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:includeFontPadding="false" android:maxLines="1"
+              android:fontFeatureSettings="tnum" android:textColor="#FFFFFF" android:textSize="9.5sp" android:alpha="0.9" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/dwb_read" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:layout_marginLeft="6dp"
+          android:gravity="center" android:orientation="vertical" android:background="@drawable/okuma_chip_read_on">
+            <TextView android:id="@+id/dwl_read" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1"
+              android:text="Okudum" android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold" />
+            <TextView android:id="@+id/dwa_read" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:includeFontPadding="false" android:maxLines="1"
+              android:fontFeatureSettings="tnum" android:textColor="#FFFFFF" android:textSize="9.5sp" android:alpha="0.9" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/dwb_min" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:layout_marginLeft="6dp"
+          android:gravity="center" android:orientation="vertical" android:background="@drawable/okuma_chip_min_on">
+            <TextView android:id="@+id/dwl_min" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1"
+              android:text="Alt sınır" android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold" />
+            <TextView android:id="@+id/dwa_min" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:includeFontPadding="false" android:maxLines="1"
+              android:fontFeatureSettings="tnum" android:textColor="#FFFFFF" android:textSize="9.5sp" android:alpha="0.9" />
+            <TextView android:id="@+id/dwf_min" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1"
+              android:textColor="#FFFFFF" android:textSize="9sp" android:textStyle="bold" android:alpha="0.9" android:visibility="gone" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/dwb_none" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:layout_marginLeft="6dp"
+          android:gravity="center" android:orientation="vertical" android:background="@drawable/okuma_chip_none_on">
+            <TextView android:id="@+id/dwl_none" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1"
+              android:text="Okumadım" android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold" />
+            <TextView android:id="@+id/dwa_none" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:includeFontPadding="false" android:maxLines="1"
+              android:fontFeatureSettings="tnum" android:textColor="#FFFFFF" android:textSize="9.5sp" android:alpha="0.9" />
+            <TextView android:id="@+id/dwf_none" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1"
+              android:textColor="#FFFFFF" android:textSize="9sp" android:textStyle="bold" android:alpha="0.9" android:visibility="gone" />
+        </LinearLayout>
+        </LinearLayout>
+        <TextView android:id="@+id/dw_status" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp"
+          android:maxLines="1" android:ellipsize="end" android:textColor="@color/okuma_primary" android:textSize="10.5sp" android:textStyle="bold" android:visibility="gone" />
+    </LinearLayout>
     <LinearLayout android:id="@+id/dw_empty" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
       android:orientation="vertical" android:visibility="gone">
         <TextView android:id="@+id/wg_empty" android:layout_width="match_parent" android:layout_height="wrap_content"

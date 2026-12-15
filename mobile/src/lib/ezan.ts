@@ -241,3 +241,21 @@ export async function setEzanCard(on: boolean) {
   await AsyncStorage.setItem(CARD_KEY, on ? "1" : "0").catch(() => {});
   setEzanNativeCard(on);
 }
+
+/** Kaydırılıp kapatılan ezan kartı uygulama açılınca / öne gelince yeniden gösterilir */
+export async function reshowEzanCard() {
+  if (Platform.OS !== "android") return;
+  if (await getEzanCard()) setEzanNativeCard(true);
+}
+
+/** "Vakit girdi" bildirimleri panelde birikmesin: bu süreden eskileri kaldırılır */
+const EZAN_ALERT_KEEP_MS = 20 * 60_000;
+export async function clearOldEzanAlerts() {
+  const shown = await Notifications.getPresentedNotificationsAsync().catch(() => []);
+  const now = Date.now();
+  await Promise.all(
+    shown
+      .filter((n) => n.request.identifier.startsWith(EZAN_PREFIX) && now - n.date > EZAN_ALERT_KEEP_MS)
+      .map((n) => Notifications.dismissNotificationAsync(n.request.identifier).catch(() => {})),
+  );
+}

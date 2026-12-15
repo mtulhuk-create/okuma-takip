@@ -278,7 +278,7 @@ object DayCardRenderer {
   }
 
   /** Tüm eserlerin toplamı (kimliksiz: butonlar "all" / "min" / "none" olarak tüm eserlere gönderilir) */
-  private fun combined(books: JSONArray): JSONObject {
+  fun combined(books: JSONArray): JSONObject {
     var target = 0
     var min = 0
     var kef = 0

@@ -38,6 +38,8 @@ object StickyGroup {
     val title: String,
     val color: Int,
     val deadline: Long = 0L,
+    /** Açık (alt alta) hâlde gösterilecek geniş görünüm; yoksa kapalı hâli (ezan: günün tüm vakitleri) */
+    val big: (() -> RemoteViews)? = null,
     val view: () -> RemoteViews,
   )
 
@@ -154,7 +156,7 @@ object StickyGroup {
       item.setTextViewText(R.id.sg_label, p.label)
       item.setTextColor(R.id.sg_label, p.color)
       item.removeAllViews(R.id.sg_body)
-      item.addView(R.id.sg_body, p.view())
+      item.addView(R.id.sg_body, (p.big ?: p.view)())
       big.addView(R.id.sg_list, item)
     }
 
@@ -171,6 +173,8 @@ object StickyGroup {
       .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
       .setColor(page.color)
       .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+      // Android 14+ sabit bildirim kaydırılıp kapatılabiliyor: kapatılınca yeniden gösterilir (ayarlardan kapatılabilir)
+      .setDeleteIntent(refreshIntent(context))
     // Gün kartında kalan süre başlıkta sayar
     if (page.deadline > 0) builder.setUsesChronometer(true).setChronometerCountDown(true).setWhen(page.deadline).setShowWhen(true)
     else builder.setShowWhen(false)
