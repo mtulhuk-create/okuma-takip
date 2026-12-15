@@ -9,7 +9,7 @@ import { checkInbox, markInboxSeen, refreshInboxToken } from "@/lib/inbox";
 import { pushActive, registerPushDevice } from "@/lib/push";
 import { syncChrono } from "@/lib/chrono";
 import { LITE } from "@/lib/variant";
-import { getEzanLocation, getEzanNotify, loadEzan, syncEzanNative, syncEzanNotifications, timesPath, type PrayerDay } from "@/lib/ezan";
+import { clearOldEzanAlerts, getEzanLocation, getEzanNotify, loadEzan, reshowEzanCard, syncEzanNative, syncEzanNotifications, timesPath, type PrayerDay } from "@/lib/ezan";
 import { syncKazaCard, type KazaState } from "@/lib/kaza";
 import { kazaNotificationAvailable } from "../../modules/day-card-notification";
 import { exactAlarmsAllowed, handleReportAction, requestExactAlarms, setupNotifications, syncSchedule, type ReportData, SCHEDULE_PATH, setDayCards } from "@/lib/notifications";
@@ -97,9 +97,19 @@ export function NotificationBridge() {
     return () => clearInterval(t);
   }, [qc]);
 
+  // Açılışta: kaydırılıp kapatılmış ezan kartı geri gelir, eski "vakit girdi" bildirimleri kalkar (öne gelince de)
+  useEffect(() => {
+    reshowEzanCard().catch(() => {});
+    clearOldEzanAlerts().catch(() => {});
+  }, []);
+
   useEffect(() => {
     const sub = AppState.addEventListener("change", (s) => {
-      if (s === "active") me.refetch();
+      if (s === "active") {
+        me.refetch();
+        reshowEzanCard().catch(() => {});
+        clearOldEzanAlerts().catch(() => {});
+      }
       if (s === "active" || s === "background") markInboxSeen();
     });
     return () => sub.remove();
