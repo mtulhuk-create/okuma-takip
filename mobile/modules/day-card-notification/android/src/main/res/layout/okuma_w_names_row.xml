@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bugün widget'ında bir satır isim (RemoteViews'ta sarma yok: satır satır eklenir) -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/wn_row"
+  android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:orientation="horizontal" />

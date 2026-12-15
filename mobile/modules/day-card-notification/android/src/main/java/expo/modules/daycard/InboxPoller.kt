@@ -158,6 +158,10 @@ object InboxPoller {
    * Grup sohbeti bildirimi (WhatsApp grubu gibi): başlıkta grup adı, altında "kişi: mesaj" satırları.
    * Aynı grubun bildirimi duruyorsa yeni mesajlar ona eklenir.
    */
+  private const val EXTRA_CHAT = "okuma.chat"
+  /** Yalnızca işaretleme içeren bildirim bu süre sonra kalkar */
+  private const val MARK_TIMEOUT_MS = 60 * 60_000L
+
   private fun show(context: Context, groupId: String, msgs: List<JSONObject>) {
     val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(CHANNEL) == null) {
@@ -180,7 +184,10 @@ object InboxPoller {
     val pi = PendingIntent.getActivity(context, groupId.hashCode(), open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     // Grup mesajlarının kendi ikonu (kitap + okuyan kişi): sabit kartlardan ayırt edilsin
     val icon = R.drawable.okuma_ic_message
-    val n = NotificationCompat.Builder(context, CHANNEL)
+    // Yalnızca okuma işaretlemeleri ("mark-") varsa bildirim panelde birikmesin: bir süre sonra kendiliğinden kalkar.
+    // İçinde sohbet mesajı olan bildirim (önceden de) kalır.
+    val chat = msgs.any { !it.optString("id").startsWith("mark-") } || (existing?.extras?.getBoolean(EXTRA_CHAT) ?: false)
+    val b = NotificationCompat.Builder(context, CHANNEL)
       .setSmallIcon(icon)
       .setColor(0xFF9B2C2C.toInt())
       .setStyle(style)
@@ -189,7 +196,9 @@ object InboxPoller {
       .setAutoCancel(true)
       .setPriority(NotificationCompat.PRIORITY_HIGH)
       .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-      .build()
+      .addExtras(android.os.Bundle().apply { putBoolean(EXTRA_CHAT, chat) })
+    if (!chat) b.setTimeoutAfter(MARK_TIMEOUT_MS)
+    val n = b.build()
     // Uygulamanın kendi mesaj bildirimiyle aynı yer (etiket msg-grup, kimlik 0): sohbet açılınca kaldırılır
     nm.notify(tag, 0, n)
   }

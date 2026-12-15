@@ -13,6 +13,8 @@ import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
 import androidx.core.content.ContextCompat
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Sabit kartların ana ekran (ve destekleyen sürümlerde kilit ekranı) widget'ları: bugünün kartı, namaz kaza, kronometre.
@@ -63,11 +65,12 @@ object CardWidgets {
     runCatching {
       val p = DayCardRenderer.widgetCard(context)
       val v = RemoteViews(context.packageName, R.layout.okuma_day_widget)
-      v.removeAllViews(R.id.wg_body)
       if (p == null) {
         // Açık gün yok: sıradaki gün ve açılmasına kalan süre
-        v.setViewVisibility(R.id.wg_body, View.GONE)
+        v.setViewVisibility(R.id.dw_body, View.GONE)
         v.setViewVisibility(R.id.wg_count, View.GONE)
+        v.setViewVisibility(R.id.dw_deadline, View.GONE)
+        v.setTextViewText(R.id.dw_kicker, "BUGÜNÜN KARTI")
         v.setViewVisibility(R.id.dw_empty, View.VISIBLE)
         val next = DayCardScheduler.next(context)
         if (next != null) {
@@ -85,9 +88,9 @@ object CardWidgets {
         val id = p.optString("id")
         val deadline = p.optLong("deadline")
         v.setViewVisibility(R.id.dw_empty, View.GONE)
-        v.setTextViewText(R.id.dw_title, p.optString("title"))
-        countdown(v, R.id.wg_count, deadline, "%s")
-        v.addView(R.id.wg_body, DayCardRenderer.widgetView(context, p))
+        v.setViewVisibility(R.id.dw_body, View.VISIBLE)
+        fillDay(context, v, p)
+        countdown(v, R.id.wg_count, deadline, "%s kaldı")
         val status = DayCardRenderer.statusOf(id)
         v.setViewVisibility(R.id.dw_status, if (status != null) View.VISIBLE else View.GONE)
         if (status != null) v.setTextViewText(R.id.dw_status, status)
@@ -95,6 +98,127 @@ object CardWidgets {
         armDay(context, deadline)
       }
       AppWidgetManager.getInstance(context).updateAppWidget(ids, v)
+    }
+  }
+
+  /** Durumların renkleri (uygulamadaki gün kartıyla aynı) */
+  private val NAME_BG = mapOf("kef" to R.drawable.okuma_w_name_kef, "read" to R.drawable.okuma_w_name_read, "min" to R.drawable.okuma_w_name_min, "none" to R.drawable.okuma_w_name_none, "pending" to R.drawable.okuma_w_name_pending)
+  private class DayBtn(val key: String, val box: Int, val label: Int, val amount: Int, val fine: Int, val off: Int, val on: Int, val color: Int)
+  private val DAY_BTNS = listOf(
+    DayBtn("kefaret", R.id.dwb_kefaret, R.id.dwl_kefaret, R.id.dwa_kefaret, 0, R.drawable.okuma_chip_kefaret, R.drawable.okuma_chip_kefaret_on, R.color.okuma_kefaret),
+    DayBtn("read", R.id.dwb_read, R.id.dwl_read, R.id.dwa_read, 0, R.drawable.okuma_chip_read, R.drawable.okuma_chip_read_on, R.color.okuma_read),
+    DayBtn("min", R.id.dwb_min, R.id.dwl_min, R.id.dwa_min, R.id.dwf_min, R.drawable.okuma_chip_min, R.drawable.okuma_chip_min_on, R.color.okuma_min),
+    DayBtn("none", R.id.dwb_none, R.id.dwl_none, R.id.dwa_none, R.id.dwf_none, R.drawable.okuma_chip_none, R.drawable.okuma_chip_none_on, R.color.okuma_none),
+  )
+  /** En fazla bu kadar isim (2 satır); fazlası "+n" */
+  private const val MAX_NAMES = 10
+
+  /**
+   * Gün kartının widget hâli: okuma günü ve tarih, grup, kalan süre ve son bildirim saati; durum çubuğu,
+   * isimler (durum renginde), eserler ve tüm eserler için butonlar (seçili olan dolu; ceza ve sayfa altında).
+   */
+  private fun fillDay(context: Context, v: RemoteViews, p: JSONObject) {
+    val id = p.getString("id")
+    tint(context, v, listOf(R.id.dw_title, R.id.count), listOf(R.id.dw_deadline, R.id.dw_books))
+    // Alt başlık: "12 Aralık Cumartesi · son bildirim 02:00"
+    val sub = p.optString("subtitle")
+    val day = sub.substringBefore(" · ").trim()
+    v.setTextViewText(R.id.dw_kicker, if (day.isNotEmpty()) "OKUMA GÜNÜ · ${day.uppercase(java.util.Locale("tr"))}" else "OKUMA GÜNÜ")
+    v.setTextViewText(R.id.dw_title, p.optString("title"))
+    val last = sub.substringAfter(" · ", "").trim()
+    v.setViewVisibility(R.id.dw_deadline, if (last.isNotEmpty()) View.VISIBLE else View.GONE)
+    if (last.isNotEmpty()) v.setTextViewText(R.id.dw_deadline, last.replaceFirstChar { it.uppercase() })
+
+    // Durum çubuğu (katmanlar birikimli) ve "okuyan/toplam"
+    val s = DayCardRenderer.segments(p)
+    val total = maxOf(s.values.sum(), 1)
+    val kef = s.getValue("kef")
+    val read = s.getValue("read")
+    val atMin = s.getValue("min")
+    val none = s.getValue("none")
+    v.setTextViewText(R.id.count, "${kef + read + atMin}/${s.values.sum()}")
+    v.setProgressBar(R.id.bar_none, total, kef + read + atMin + none, false)
+    v.setProgressBar(R.id.bar_min, total, kef + read + atMin, false)
+    v.setProgressBar(R.id.bar_read, total, kef + read, false)
+    v.setProgressBar(R.id.bar_kef, total, kef, false)
+
+    // İsimler: satır başına en fazla 5; RemoteViews sarmadığından satır satır
+    v.removeAllViews(R.id.dw_names)
+    val people = p.optJSONArray("people")
+    if (people != null && people.length() > 0) {
+      val shown = minOf(people.length(), MAX_NAMES)
+      var row: RemoteViews? = null
+      for (i in 0 until shown) {
+        if (i % 5 == 0) {
+          row?.let { v.addView(R.id.dw_names, it) }
+          row = RemoteViews(context.packageName, R.layout.okuma_w_names_row)
+        }
+        val o = people.getJSONObject(i)
+        val chip = RemoteViews(context.packageName, R.layout.okuma_w_name)
+        val more = i == shown - 1 && people.length() > shown
+        chip.setTextViewText(R.id.wn_text, if (more) "+${people.length() - shown + 1}" else o.optString("n"))
+        chip.setInt(R.id.wn_text, "setBackgroundResource", if (more) R.drawable.okuma_w_name_pending else NAME_BG[o.optString("s")] ?: R.drawable.okuma_w_name_pending)
+        tint(context, chip, listOf(R.id.wn_text), emptyList())
+        row!!.addView(R.id.wn_row, chip)
+      }
+      row?.let { v.addView(R.id.dw_names, it) }
+      v.setViewVisibility(R.id.dw_names, View.VISIBLE)
+    } else v.setViewVisibility(R.id.dw_names, View.GONE)
+
+    // Eserler tek satırda: "Risale 20 sf · Cevşen 25 bab · Kur'an 5 sf"
+    val books = p.optJSONArray("books") ?: JSONArray()
+    val unit = p.optString("unit", "PAGES")
+    val names = (0 until books.length()).map { books.getJSONObject(it) }.filter { it.optString("id") != "*" }
+    v.setViewVisibility(R.id.dw_books, if (names.size > 1) View.VISIBLE else View.GONE)
+    if (names.size > 1) v.setTextViewText(R.id.dw_books, names.joinToString(" · ") { b -> "${b.optString("title").substringBefore(" (")} ${DayCardRenderer.amount(b.optInt("target"), if (b.optBoolean("bab")) "BAB" else unit, short = true)}" })
+
+    // Tüm eserler için butonlar: toplam hedef / alt sınır (bab sayfaya çevrilmiş), seçili durum
+    val all = if (names.size > 1) DayCardRenderer.combined(JSONArray(names)) else names.firstOrNull() ?: JSONObject()
+    val bab = names.size == 1 && names[0].optBoolean("bab")
+    val u = if (bab) "BAB" else unit
+    val target = all.optInt("target")
+    val min = all.optInt("min")
+    val kefPages = if (all.has("kefPages")) all.optInt("kefPages") else target
+    val pages = if (all.isNull("pages") || !all.has("pages")) null else all.optInt("pages")
+    val plan = p.optBoolean("plan")
+    val state = DayCardRenderer.stateOf(p.optBoolean("kefaretOn"), pages, target, min)
+    val fines = mapOf("min" to p.optInt("fineMin"), "none" to p.optInt("fineNone"))
+    for (b in DAY_BTNS) {
+      if (b.key == "kefaret" && !plan) {
+        v.setViewVisibility(b.box, View.GONE)
+        continue
+      }
+      v.setViewVisibility(b.box, View.VISIBLE)
+      val on = state == b.key
+      v.setInt(b.box, "setBackgroundResource", if (on) b.on else b.off)
+      val color = if (on) android.graphics.Color.WHITE else ContextCompat.getColor(context, b.color)
+      v.setTextColor(b.label, color)
+      v.setTextColor(b.amount, color)
+      val amount = when (b.key) {
+        "kefaret" -> DayCardRenderer.amount(kefPages, u, short = true)
+        "read" -> DayCardRenderer.amount(target, u, short = true)
+        "min" -> DayCardRenderer.amount(min, u, short = true)
+        else -> null
+      }
+      val fine = fines[b.key] ?: 0
+      // Okumadım'da sayfa yerine ceza; alt sınırda ceza ayrı satırda
+      val second = amount ?: if (fine > 0) "-$fine TL" else "0"
+      v.setTextViewText(b.amount, second)
+      if (b.fine != 0) {
+        val show = b.key == "min" && fine > 0
+        v.setViewVisibility(b.fine, if (show) View.VISIBLE else View.GONE)
+        if (show) {
+          v.setTextViewText(b.fine, "-$fine TL")
+          v.setTextColor(b.fine, color)
+        }
+      }
+      val intent = Intent(context, DayCardReceiver::class.java).apply {
+        action = DayCardReceiver.ACTION
+        putExtra("id", id)
+        putExtra("choice", if (b.key == "read") "all" else b.key)
+        data = Uri.parse("okumatakip://daywidget/$id/${b.key}")
+      }
+      v.setOnClickPendingIntent(b.box, PendingIntent.getBroadcast(context, ("w" + id + b.key).hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
     }
   }
 

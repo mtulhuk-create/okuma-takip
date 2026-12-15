@@ -213,6 +213,16 @@ function dayCardPayload(g: Schedule["groups"][number], p: Schedule["groups"][num
     total,
     kefCount,
     seg,
+    // Widget'taki isimler (durum sırasıyla: kefaret, okudu, alt sınır, okumadı, bekleniyor)
+    people: card
+      ? [
+          ...card.read.filter((x) => x.kefaret).map((x) => ({ n: x.name, s: "kef" })),
+          ...card.read.filter((x) => !x.kefaret).map((x) => ({ n: x.name, s: "read" })),
+          ...card.min.map((x) => ({ n: x.name, s: "min" })),
+          ...card.none.map((x) => ({ n: x.name, s: "none" })),
+          ...card.pending.map((x) => ({ n: x.name, s: "pending" })),
+        ]
+      : [],
     books: OLD_NATIVE ? legacyBooks(books) : books,
     plan: !!plan,
     kefaretOn: !!me?.kefaret,

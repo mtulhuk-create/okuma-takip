@@ -92,6 +92,7 @@ object EzanCard {
     runCatching { renderWidgets(context, place, current, next, now) }
     if (cardEnabled(context)) runCatching { renderCard(context, place, current, next, now) }
     val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    clearAlerts(context, am, current, now)
     val pi = tickIntent(context)
     am.cancel(pi)
     if (next == null || (!cardEnabled(context) && widgetIds(context).isEmpty())) return
@@ -102,6 +103,29 @@ object EzanCard {
     } catch (_: SecurityException) {
       am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
     }
+  }
+
+  /** "Vakit girdi" bildirimi bu süre sonra panelden kalkar */
+  private const val ALERT_KEEP_MS = 20 * 60_000L
+
+  /**
+   * Uygulamanın kurduğu "vakit girdi" bildirimleri (kimlik ezan-<tarih>-<vakit>) panelde birikmesin:
+   * girilen vakitten 20 dk sonra o güne kadarki hepsi kaldırılır; süre dolmadıysa o ana alarm kurulur.
+   */
+  private fun clearAlerts(context: Context, am: AlarmManager, current: Slot?, now: Long) {
+    if (current == null) return
+    val at = current.t + ALERT_KEEP_MS
+    val pi = PendingIntent.getBroadcast(context, "ezan-clear".hashCode(), Intent(context, EzanReceiver::class.java).setAction(ACTION_TICK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    am.cancel(pi)
+    if (now < at) {
+      runCatching { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi) }
+      return
+    }
+    val upTo = current.day.optString("date")
+    val days = runCatching { JSONObject(prefs(context).getString("data", null) ?: "{}").optJSONArray("days") }.getOrNull() ?: return
+    val ids = (0 until days.length()).map { days.getJSONObject(it).optString("date") }.filter { it.isNotEmpty() && it <= upTo }
+      .flatMap { d -> KEYS.map { k -> "ezan-$d-$k" } }
+    runCatching { expo.modules.notifications.service.NotificationsService.dismiss(context, ids.toTypedArray()) }
   }
 
   private fun tickIntent(context: Context): PendingIntent {
@@ -154,7 +178,11 @@ object EzanCard {
     if (!cardEnabled(context)) return null
     val now = System.currentTimeMillis()
     val (place, current, next) = slots(context, now)
-    return StickyGroup.Page("ezan", "Ezan vakti", if (next != null) "${LABELS[next.index]} vakti" else "Ezan vakitleri", TEAL) {
+    return StickyGroup.Page(
+      "ezan", "Ezan vakti", if (next != null) "${LABELS[next.index]} vakti" else "Ezan vakitleri", TEAL,
+      // Bildirim açılınca günün 6 vakti de görünür
+      big = { RemoteViews(context.packageName, R.layout.okuma_ezan_card).also { fill(it, place, current, next, now, widget = false) } },
+    ) {
       RemoteViews(context.packageName, R.layout.okuma_ezan_card_small).also { fill(it, place, current, next, now, widget = false, cells = false) }
     }
   }
@@ -195,6 +223,8 @@ object EzanCard {
       .setColor(TEAL)
       .setStyle(NotificationCompat.DecoratedCustomViewStyle())
       .setContentIntent(openIntent(context, NOTIFICATION_ID))
+      // Android 14+ sabit bildirim kaydırılıp kapatılabiliyor: kapatılınca yeniden gösterilir (ayarlardan kapatılabilir)
+      .setDeleteIntent(tickIntent(context))
     try {
       NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build())
     } catch (_: SecurityException) {

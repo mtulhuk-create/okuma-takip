@@ -18,6 +18,8 @@ export type DayCardPayload = {
   /** Gün çubuğu bölümleri (kişi sayısı) */
   seg: { kef: number; read: number; min: number; none: number; pending: number };
   books: DayCardBook[];
+  /** Widget'taki isimler: ad ve durum (kef / read / min / none / pending) */
+  people?: { n: string; s: string }[];
   /** Süren kefaret okuması varsa kefaret butonu görünür */
   plan: boolean;
   /** Bugün kefaret okuması bildirildi */
