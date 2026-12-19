@@ -254,3 +254,12 @@ export function scorePages(l: { pages: number; requiredPages: number; minPages: 
   if (books.every((b) => p(b) >= (b.min ?? 0))) return Math.max(Math.min(l.minPages, l.requiredPages - 1), Math.min(capped, l.requiredPages - 1));
   return Math.max(0, Math.min(capped, l.minPages - 1));
 }
+
+/** Haftalık kaydın gün işaretleri: {"YYYY-MM-DD": {c, add: {eserId: miktar}}} */
+export type DayMark = { c: "all" | "min" | "none"; add: Record<string, number> };
+export function parseDayMarks(v: unknown): Record<string, DayMark> {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+  const out: Record<string, DayMark> = {};
+  for (const [k, m] of Object.entries(v as Record<string, DayMark>)) if (m && typeof m === "object" && ["all", "min", "none"].includes(m.c)) out[k] = { c: m.c, add: m.add && typeof m.add === "object" ? m.add : {} };
+  return out;
+}

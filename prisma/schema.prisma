@@ -225,6 +225,7 @@ model ReadingLog {
   minPages      Int      @default(0) // o günkü alt sınır
   unit          ReadUnit @default(PAGES) // o günkü okuma hesabı (pages/requiredPages/minPages dakika olabilir)
   books         Json? // eser bazında: [{id, title, pages, target, min}]
+  dayMarks      Json? // haftalık: hesap gününden önce butonla işaretlenen günler {"YYYY-MM-DD": {c: "all"|"min"|"none", add: {eserId: miktar}}}
   kefaret       Int      @default(0) // kefaret okumasıyla hedefin üstüne okunan ek sayfa
   kefaretPlanId String?
   note          String?

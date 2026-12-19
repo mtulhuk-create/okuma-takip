@@ -2,10 +2,10 @@ import "server-only";
 import type { Group, Team } from "@prisma/client";
 import { linkedGroupNames } from "./book-links";
 import { getDb } from "./db";
-import { BAB_PER_PAGE, scorePages, categoryOf, isBabBook, kefaretStep, parseBookLogs, penaltyFor, rulesFor, splitKefaret, teamTiers, toPages, type BookLog, type ReadUnit, type Tier } from "./rules";
+import { BAB_PER_PAGE, parseDayMarks, scorePages, categoryOf, isBabBook, kefaretStep, parseBookLogs, penaltyFor, rulesFor, splitKefaret, teamTiers, toPages, type BookLog, type ReadUnit, type Tier } from "./rules";
 import { activeBadges, type BadgeTag } from "./badges";
 import { memberStreaks, streakTag } from "./history";
-import { daysLeftInWeek, isWeekly, periodFor } from "./schedule";
+import { DAY, MIN, dayKeyFromUtcMidnight, daysLeftInWeek, isWeekly, periodFor } from "./schedule";
 
 /** tier: ekip hiyerarşisi çerçevesi (gruba özel) */
 export type DayPerson = { id: string; name: string; imageUrl: string | null; initial?: string; pages: number | null; required: number; unit?: ReadUnit; kefaret?: number; tier?: Tier; streak?: { n: number; full: boolean; w?: boolean }; badge?: BadgeTag };
@@ -60,7 +60,7 @@ export type DayCard = {
    * Haftalık kart: hesap günü (0 = Pazar), hesaba kalan gün, kişinin günlük hedefi / alt sınırı.
    * Kartta hedefler haftalıktır (günlük × 7); okunan sayfa hafta boyunca eser eser girilir.
    */
-  weekly?: { weekDay: number; daysLeft: number; daily: number; dailyMin: number };
+  weekly?: { weekDay: number; daysLeft: number; daily: number; dailyMin: number; today?: "all" | "min" | "none" | null };
 };
 
 type Member = { userId: string; teamId: string | null; joinedAt: Date; user: { id: string; name: string; imageUrl: string | null; initial?: string } };
@@ -98,7 +98,11 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
       const r = rulesFor(group, m);
       const target = log?.requiredPages ?? r.targetPages;
       const min = log ? log.minPages : r.minPages;
-      if (m.userId === meId && isWeekly(group)) card.weekly = { weekDay: group.weekDay, daysLeft: daysLeftInWeek(now, p, group.tzOffset), daily: r.daily.target, dailyMin: r.daily.min };
+      if (m.userId === meId && isWeekly(group)) {
+        // Bugün butonla ne işaretlendi (Okudum / Alt sınır / Okumadım o günün okumasıdır)
+        const today = dayKeyFromUtcMidnight(Math.floor((now.getTime() + group.tzOffset * MIN) / DAY) * DAY);
+        card.weekly = { weekDay: group.weekDay, daysLeft: daysLeftInWeek(now, p, group.tzOffset), daily: r.daily.target, dailyMin: r.daily.min, today: parseDayMarks(log?.dayMarks)[today]?.c ?? null };
+      }
       if (m.userId === meId) {
         const logged = new Map(parseBookLogs(log?.books).map((b) => [b.id, b]));
         const books = r.books.map((b) => ({ id: b.id, title: b.title, target: b.targetPages, min: b.minPages, pages: logged.get(b.id)?.pages ?? null, linked: linked.get(b.id), ...(isBabBook(b.title, r.readUnit) ? { bab: true } : {}) }));

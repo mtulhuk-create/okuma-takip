@@ -287,7 +287,7 @@ export async function reportReading(_: Prev, fd: FormData) {
     if (!["all", "min", "none", "pages", "kefaret"].includes(choice)) throw new Error("Geçersiz seçim");
     const groupId = str(fd, "groupId");
     const bookChoice = str(fd, "bookChoice") as "read" | "min" | "none";
-    const { log, rules } = await submitReading(user.id, groupId, {
+    const res = await submitReading(user.id, groupId, {
       choice,
       pages: Number(fd.get("pages")),
       bookId: str(fd, "bookId") || undefined,
@@ -297,12 +297,18 @@ export async function reportReading(_: Prev, fd: FormData) {
       // Çevrimdışı kuyruktan gelen işlem
       ...(str(fd, "at") && str(fd, "dayKey") ? { at: new Date(str(fd, "at")), dayKey: str(fd, "dayKey") } : {}),
     });
+    const { log, rules } = res;
     await publish(groupId, { type: "refresh", reason: "day" });
     refresh();
     if (!log) return rules.weekly ? "Haftalık bildirim geri alındı · beklemede." : "Bildirim geri alındı · beklemede. Gün sonuna kadar bildirmezsen okumadı sayılırsın.";
     const f = (n: number) => formatAmount(n, log.unit, true);
     if (log.kefaret > 0) return `Kefaret okuması bildirildi: ${f(log.pages)}. Gün kapanınca indirimin bu güne düşen payı borcundan düşülür.`;
     if (log.pages >= rules.targetPages) return `Harika! ${f(log.pages)} bildirildi`;
+    // Haftalık butonlar: o günün okuması eklendi / geri alındı
+    if (rules.weekly && "day" in res && res.day) {
+      const word = { all: "okudum", min: "alt sınırı okudum", none: "okumadım" } as const;
+      return `${res.day.choice ? `Bugün: ${word[res.day.choice]}` : "Bugünkü işaret geri alındı"} · bu hafta ${f(log.pages)} / ${f(rules.targetPages)}`;
+    }
     if (rules.weekly) return `Bu hafta ${f(log.pages)} girildi. Haftalık hedef ${f(rules.targetPages)} — hesap gününe kadar güncelleyebilirsin.`;
     return `${f(log.pages)} bildirildi. Hedef ${f(rules.targetPages)} — son saate kadar güncelleyebilirsin.`;
   });

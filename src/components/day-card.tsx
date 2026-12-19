@@ -70,7 +70,12 @@ function ReportControls({ groupId, card, onDone, compact }: { groupId: string; c
     });
   }
 
-  const active = me.kefaret > 0 ? "kefaret" : wholeChoice(me.books);
+  // Haftalıkta seçili buton bugünün işaretidir (Okudum / Alt sınır / Okumadım o günün okuması)
+  const active = me.kefaret > 0 ? "kefaret" : card.weekly ? (card.weekly.today ?? null) : wholeChoice(me.books);
+  // Haftalıkta hesap gününden önce butonlar günlük hedefi (alt sınırı) ekler; hesap günü haftanın tamamını doldurur
+  const dayMode = !!card.weekly && card.weekly.daysLeft > 0;
+  const btnTarget = dayMode ? card.weekly!.daily : me.target;
+  const btnMin = dayMode ? card.weekly!.dailyMin : me.min;
   const plan = me.plan;
   // Kefaret okumasında her esere düşen sayfa (sunucu gönderir: her esere en az 5 sayfa, kalanı hedefleri oranında)
   const kefPages = new Map<string, number>();
@@ -171,9 +176,9 @@ function ReportControls({ groupId, card, onDone, compact }: { groupId: string; c
           Icon={CheckCheck}
           dense={!!plan}
           label="Okudum"
-          corner={formatAmount(me.target, me.unit)}
+          corner={dayMode ? `+${formatAmount(btnTarget, me.unit)}` : formatAmount(btnTarget, me.unit)}
           cornerTone="text-emerald-700 ring-emerald-600/70 dark:text-emerald-300"
-          hint={`Hedefin tamamı: ${formatAmount(me.target, me.unit, true)}, ceza yok`}
+          hint={dayMode ? `Bugünkü okuma: haftaya +${formatAmount(btnTarget, me.unit, true)}` : `Hedefin tamamı: ${formatAmount(me.target, me.unit, true)}, ceza yok`}
           onClick={() => send({ choice: "all" }, "all")}
         />
         <ChoiceButton
@@ -184,10 +189,10 @@ function ReportControls({ groupId, card, onDone, compact }: { groupId: string; c
           Icon={Check}
           dense={!!plan}
           label="Alt sınır"
-          corner={formatAmount(me.min, me.unit)}
+          corner={dayMode ? `+${formatAmount(btnMin, me.unit)}` : formatAmount(btnMin, me.unit)}
           cornerTone="text-amber-700 ring-amber-500/70 dark:text-amber-300"
-          fine={me.fine.min ? `-${me.fine.min} TL` : undefined}
-          hint={`Alt sınır: ${formatAmount(me.min, me.unit, true)}${me.fine.min ? `, ${me.fine.min} TL ceza` : ""}`}
+          fine={!dayMode && me.fine.min ? `-${me.fine.min} TL` : undefined}
+          hint={dayMode ? `Bugün alt sınır: haftaya +${formatAmount(btnMin, me.unit, true)}` : `Alt sınır: ${formatAmount(me.min, me.unit, true)}${me.fine.min ? `, ${me.fine.min} TL ceza` : ""}`}
           onClick={() => send({ choice: "min" }, "min")}
         />
         <ChoiceButton
@@ -198,11 +203,16 @@ function ReportControls({ groupId, card, onDone, compact }: { groupId: string; c
           Icon={X}
           dense={!!plan}
           label="Okumadım"
-          fine={`-${me.fine.none} TL`}
-          hint={`Okumadım: ${me.fine.none} TL ceza`}
+          fine={dayMode ? undefined : `-${me.fine.none} TL`}
+          hint={dayMode ? "Bugün okumadım (haftaya eklenmez)" : card.weekly ? "Bugün okumadım: haftanın girdiği sayfalar kalır" : `Okumadım: ${me.fine.none} TL ceza`}
           onClick={() => send({ choice: "none" }, "none")}
         />
       </div>
+      {card.weekly && (
+        <p className="px-1 text-[10px] leading-tight text-muted-foreground">
+          {dayMode ? "Butonlar bugünün okumasını haftaya ekler; tekrar basınca geri alınır. Hesap günü Okudum haftanın tamamını doldurur." : "Hesap günü: Okudum haftanın hedefini, Alt sınır haftanın alt sınırını tamamlar."}
+        </p>
+      )}
       {error && <p className="text-xs font-medium text-destructive">{error}</p>}
     </div>
   );
@@ -724,7 +734,8 @@ export function DayShortcut({ card, groupId, onJump, onReported }: { card: Card;
   const total = card.read.length + card.min.length + card.none.length + card.pending.length;
   const done = card.read.length + card.min.length;
   const me = card.me;
-  const myState = me?.pages == null ? null : me.kefaret > 0 ? "kefaret" : me.pages >= me.target ? "read" : me.pages >= me.min && me.pages > 0 ? "min" : "none";
+  const weekToday = card.weekly ? ({ all: "read", min: "min", none: "none" } as const)[card.weekly.today ?? "none"] : null;
+  const myState = card.weekly && me ? (me.kefaret > 0 ? "kefaret" : card.weekly.today ? weekToday : null) : me?.pages == null ? null : me.kefaret > 0 ? "kefaret" : me.pages >= me.target ? "read" : me.pages >= me.min && me.pages > 0 ? "min" : "none";
   const plan = me?.plan ?? null;
 
   function send(choice: Choice | "kefaret") {
@@ -745,9 +756,9 @@ export function DayShortcut({ card, groupId, onJump, onReported }: { card: Card;
     ...(plan && me
       ? [{ key: "kefaret" as const, state: "kefaret", label: "Kefaret", corner: formatAmount(me.target + plan.dailyExtra, me.unit), tone: "text-teal-700 ring-teal-600/70", Icon: BookHeart, on: "bg-teal-600 text-white border-teal-600" }]
       : []),
-    { key: "all", state: "read", label: "Okudum", corner: me ? formatAmount(me.target, me.unit) : undefined, tone: "text-emerald-700 ring-emerald-600/70", Icon: CheckCheck, on: "bg-emerald-600 text-white border-emerald-600" },
-    { key: "min", state: "min", label: "Alt sınır", corner: me ? formatAmount(me.min, me.unit) : undefined, fine: me?.fine?.min ? `-${me.fine.min} TL` : undefined, tone: "text-amber-700 ring-amber-500/70", Icon: Check, on: "bg-amber-500 text-white border-amber-500" },
-    { key: "none", state: "none", label: "Okumadım", fine: me?.fine ? `-${me.fine.none} TL` : undefined, tone: "text-rose-700 ring-rose-500/60", Icon: X, on: "bg-rose-500 text-white border-rose-500" },
+    { key: "all", state: "read", label: "Okudum", corner: me ? (card.weekly && card.weekly.daysLeft > 0 ? `+${formatAmount(card.weekly.daily, me.unit)}` : formatAmount(me.target, me.unit)) : undefined, tone: "text-emerald-700 ring-emerald-600/70", Icon: CheckCheck, on: "bg-emerald-600 text-white border-emerald-600" },
+    { key: "min", state: "min", label: "Alt sınır", corner: me ? (card.weekly && card.weekly.daysLeft > 0 ? `+${formatAmount(card.weekly.dailyMin, me.unit)}` : formatAmount(me.min, me.unit)) : undefined, fine: card.weekly && card.weekly.daysLeft > 0 ? undefined : me?.fine?.min ? `-${me.fine.min} TL` : undefined, tone: "text-amber-700 ring-amber-500/70", Icon: Check, on: "bg-amber-500 text-white border-amber-500" },
+    { key: "none", state: "none", label: "Okumadım", fine: card.weekly && card.weekly.daysLeft > 0 ? undefined : me?.fine ? `-${me.fine.none} TL` : undefined, tone: "text-rose-700 ring-rose-500/60", Icon: X, on: "bg-rose-500 text-white border-rose-500" },
   ];
 
   return (
