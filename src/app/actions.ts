@@ -30,7 +30,8 @@ function refresh() {
 }
 
 type BookInput = { id: string; title: string; targetPages: number; minPages: number };
-type RulesInput = { penaltyMode: "FIXED" | "PER_PAGE"; readUnit: "PAGES" | "MINUTES"; targetPages: number; minPages: number; penaltyAmount: number; minDiscount: number; books: BookInput[] };
+type RulesInput = { penaltyMode: "FIXED" | "PER_PAGE" | "HYBRID"; readUnit: "PAGES" | "MINUTES"; targetPages: number; minPages: number; penaltyAmount: number; minDiscount: number; pageDiscount: number; books: BookInput[] };
+const parseMode = (v: unknown) => (v === "PER_PAGE" ? ("PER_PAGE" as const) : v === "HYBRID" ? ("HYBRID" as const) : ("FIXED" as const));
 
 function validateRules(r: Record<string, unknown>, label = "", keepTitles?: Set<string>): RulesInput {
   const num = (v: unknown, min: number, max: number, name: string) => {
@@ -38,7 +39,7 @@ function validateRules(r: Record<string, unknown>, label = "", keepTitles?: Set<
     if (!Number.isInteger(n) || n < min || n > max) throw new Error(`${label}${name} ${min}-${max} arasında olmalı`);
     return n;
   };
-  const penaltyMode = r.penaltyMode === "PER_PAGE" ? ("PER_PAGE" as const) : ("FIXED" as const);
+  const penaltyMode = parseMode(r.penaltyMode);
   // Saat hesabı: hedef ve alt sınır dakika, 15'in katları (en çok 24 saat)
   const readUnit = r.readUnit === "MINUTES" ? ("MINUTES" as const) : ("PAGES" as const);
   const minutes = readUnit === "MINUTES";
@@ -75,12 +76,14 @@ function validateRules(r: Record<string, unknown>, label = "", keepTitles?: Set<
     minPages,
     books,
     penaltyAmount: num(r.penaltyAmount, 0, 100000, "Ceza tutarı"),
-    minDiscount: penaltyMode === "FIXED" ? num(r.minDiscount ?? 0, 0, 100, "İndirim oranı") : 0,
+    minDiscount: penaltyMode !== "PER_PAGE" ? num(r.minDiscount ?? 0, 0, 100, "İndirim oranı") : 0,
+    // Karma cezada alt sınırın altında okunan sayfa başına indirim (eski istemciler göndermezse 1 TL)
+    pageDiscount: penaltyMode === "HYBRID" ? num(r.pageDiscount == null || r.pageDiscount === "" ? 1 : r.pageDiscount, 0, 100000, "Sayfa başı indirim") : 1,
   };
 }
 
 type TeamInput = RulesInput & { id?: string; name: string };
-const rulesOf = ({ penaltyMode, readUnit, targetPages, minPages, penaltyAmount, minDiscount, books }: RulesInput): RulesInput => ({ penaltyMode, readUnit, targetPages, minPages, penaltyAmount, minDiscount, books });
+const rulesOf = ({ penaltyMode, readUnit, targetPages, minPages, penaltyAmount, minDiscount, pageDiscount, books }: RulesInput): RulesInput => ({ penaltyMode, readUnit, targetPages, minPages, penaltyAmount, minDiscount, pageDiscount, books });
 
 function parseTeams(fd: FormData, keep?: Set<string>): { enabled: boolean; teams: TeamInput[] } {
   const enabled = str(fd, "teamsEnabled") === "1";
@@ -121,7 +124,7 @@ function parseGroupForm(fd: FormData, teamRules?: RulesInput, keep?: Set<string>
   if (startMinute === null || deadlineMinute === null) throw new Error("Saatleri SS:DD biçiminde girin");
   const iban = str(fd, "iban", 40).replace(/\s+/g, "").toUpperCase();
   if (iban && !/^TR\d{24}$/.test(iban)) throw new Error("IBAN TR ile başlayan 26 karakter olmalı");
-  const penaltyMode = str(fd, "penaltyMode") === "PER_PAGE" ? ("PER_PAGE" as const) : ("FIXED" as const);
+  const penaltyMode = parseMode(str(fd, "penaltyMode"));
   return {
     name,
     description: str(fd, "description", 500) || null,
@@ -134,6 +137,7 @@ function parseGroupForm(fd: FormData, teamRules?: RulesInput, keep?: Set<string>
       minPages: fd.get("minPages"),
       penaltyAmount: fd.get("penaltyAmount"),
       minDiscount: fd.get("minDiscount"),
+      pageDiscount: fd.get("pageDiscount"),
       books: fd.get("books"),
     }, "", keep)),
     shareProgress: str(fd, "shareProgress") === "1",

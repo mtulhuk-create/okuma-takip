@@ -1,9 +1,9 @@
 // Okuma kuralları: grup geneli ya da (ekipler açıksa) üyenin ekibine göre.
-export type PenaltyMode = "FIXED" | "PER_PAGE";
+export type PenaltyMode = "FIXED" | "PER_PAGE" | "HYBRID";
 /** Okuma hesabı: sayfa ya da süre. MINUTES'ta hedef / alt sınır / okunan değerler dakikadır (15'in katları). */
 export type ReadUnit = "PAGES" | "MINUTES";
 export type Book = { id: string; title: string; targetPages: number; minPages: number };
-export type Rules = { penaltyMode: PenaltyMode; readUnit: ReadUnit; targetPages: number; minPages: number; penaltyAmount: number; minDiscount: number; books: Book[] };
+export type Rules = { penaltyMode: PenaltyMode; readUnit: ReadUnit; targetPages: number; minPages: number; penaltyAmount: number; minDiscount: number; books: Book[]; /** HYBRID: alt sınırın altında okunan sayfa (saat hesabında 15 dk) başına indirim (TL) */ pageDiscount?: number };
 type RulesRow = Omit<Rules, "books" | "readUnit"> & { books: unknown; readUnit?: ReadUnit | null };
 
 /** Süre hesabında adım (dakika) */
@@ -126,6 +126,7 @@ export const pickRules = (r: RulesRow): Rules => {
     minPages: books.reduce((s, b) => s + toPages(b.minPages, isBabBook(b.title, r.readUnit)), 0),
     penaltyAmount: r.penaltyAmount,
     minDiscount: r.minDiscount,
+    pageDiscount: r.pageDiscount ?? 1,
     books,
   };
 };
@@ -200,15 +201,26 @@ export function categoryOf(pages: number, r: Pick<Rules, "targetPages" | "minPag
 }
 
 /** Bir günün cezası (TL). Hedefi tutturan ceza ödemez; sabit cezada alt sınırı tutturan indirimli öder. */
-export function penaltyFor(r: Pick<Rules, "penaltyMode" | "targetPages" | "minPages" | "penaltyAmount" | "minDiscount"> & { readUnit?: ReadUnit | null }, pages: number) {
+/**
+ * Ceza. HYBRID (karma): hedef → 0; alt sınır → alt sınır cezası (tam ceza − %indirim); alt sınırın altı → tam ceza,
+ * okunan her sayfa (saat hesabında her 15 dk) için sayfa başı indirim düşülür, ama alt sınır cezasının altına inmez.
+ */
+export function penaltyFor(r: Pick<Rules, "penaltyMode" | "targetPages" | "minPages" | "penaltyAmount" | "minDiscount" | "pageDiscount"> & { readUnit?: ReadUnit | null }, pages: number) {
   if (pages >= r.targetPages) return 0;
   const reachedMin = pages >= r.minPages;
+  if (r.penaltyMode === "HYBRID") {
+    const atMin = Math.round((r.penaltyAmount * (100 - r.minDiscount)) / 100);
+    if (reachedMin) return atMin;
+    const units = r.readUnit === "MINUTES" ? Math.floor(pages / MINUTE_STEP) : pages;
+    return Math.max(atMin, r.penaltyAmount - units * (r.pageDiscount ?? 1));
+  }
   // Eksik başına ceza: sayfa hesabında her eksik sayfa, saat hesabında her eksik 15 dakika (başlanan dilim tam sayılır)
   if (r.penaltyMode === "PER_PAGE") return r.penaltyAmount * (r.readUnit === "MINUTES" ? Math.ceil((r.targetPages - pages) / MINUTE_STEP) : r.targetPages - pages);
   return reachedMin ? Math.round((r.penaltyAmount * (100 - r.minDiscount)) / 100) : r.penaltyAmount;
 }
 
-export function describePenalty(r: Pick<Rules, "penaltyMode" | "penaltyAmount" | "minDiscount"> & { readUnit?: ReadUnit | null }) {
+export function describePenalty(r: Pick<Rules, "penaltyMode" | "penaltyAmount" | "minDiscount" | "pageDiscount"> & { readUnit?: ReadUnit | null }) {
+  if (r.penaltyMode === "HYBRID") return `${r.penaltyAmount} TL · alt sınırda %${r.minDiscount} indirim · altında okunan ${r.readUnit === "MINUTES" ? "15 dk" : "sayfa"} başına ${r.pageDiscount ?? 1} TL indirim`;
   if (r.penaltyMode === "PER_PAGE") return r.readUnit === "MINUTES" ? `Eksik 15 dk başına ${r.penaltyAmount} TL` : `Eksik sayfa başına ${r.penaltyAmount} TL`;
   return r.minDiscount > 0 ? `${r.penaltyAmount} TL · alt sınırda %${r.minDiscount} indirim` : `${r.penaltyAmount} TL / gün`;
 }

@@ -32,6 +32,7 @@ enum MemberStatus {
 enum PenaltyMode {
   FIXED // gün başına sabit tutar
   PER_PAGE // eksik sayfa başına tutar
+  HYBRID // alt sınır cezası; alt sınırın altında tam cezadan okunan sayfa başına indirim
 }
 
 enum PenaltyStatus {
@@ -152,6 +153,7 @@ model Group {
   minPages       Int         @default(10) // alt sınır
   penaltyAmount  Int         @default(20) // TL (sabit) ya da eksik sayfa başına TL
   minDiscount    Int         @default(50) // alt sınırı okuyanlara cezada % indirim (sabit cezada)
+  pageDiscount   Int         @default(1) // HYBRID: alt sınırın altında okunan her sayfa (saat hesabında 15 dk) için cezadan düşülen TL
   books          Json        @default("[]") // okunacak eserler: [{id, title, targetPages, minPages}]
   teamsEnabled   Boolean     @default(false)
   shareProgress  Boolean     @default(false) // üyeler birbirinin okuma geçmişini görebilir
@@ -417,6 +419,7 @@ model Team {
   minPages      Int                 @default(10)
   penaltyAmount Int                 @default(20)
   minDiscount   Int                 @default(50)
+  pageDiscount  Int                 @default(1)
   books         Json                @default("[]")
   members       GroupMember[]
   changes       TeamChangeRequest[]

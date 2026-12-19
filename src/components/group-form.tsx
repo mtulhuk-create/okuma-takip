@@ -107,7 +107,7 @@ function TeamCard({ team, index, canRemove, onChange, onRemove }: { team: TeamDr
       {!open && (
         <p className="px-3 pb-2 text-xs text-muted-foreground">
           {team.readUnit === "MINUTES" ? "Saat hesabı" : "Sayfa hesabı"} · {team.books.length} eser · günde {formatAmount(team.targetPages, team.readUnit, true)} · alt sınır {formatAmount(team.minPages, team.readUnit)} ·{" "}
-          {team.penaltyMode === "FIXED" ? `${team.penaltyAmount} TL (%${team.minDiscount} indirim)` : `${team.penaltyAmount} TL/eksik ${team.readUnit === "MINUTES" ? "15 dk" : "sayfa"}`}
+          {team.penaltyMode === "FIXED" ? `${team.penaltyAmount} TL (%${team.minDiscount} indirim)` : team.penaltyMode === "HYBRID" ? `${team.penaltyAmount} TL · -${team.pageDiscount ?? 1} TL/${team.readUnit === "MINUTES" ? "15 dk" : "sf"}` : `${team.penaltyAmount} TL/eksik ${team.readUnit === "MINUTES" ? "15 dk" : "sayfa"}`}
         </p>
       )}
       {open && (
@@ -194,6 +194,7 @@ export function GroupForm({ group }: { group?: Group & { teams?: Team[] } }) {
       <input type="hidden" name="minPages" value={rules.minPages} />
       <input type="hidden" name="penaltyAmount" value={rules.penaltyAmount} />
       <input type="hidden" name="minDiscount" value={rules.minDiscount} />
+      <input type="hidden" name="pageDiscount" value={rules.pageDiscount ?? 1} />
       <input type="hidden" name="books" value={JSON.stringify(rules.books)} />
       <input type="hidden" name="shareProgress" value={shareProgress ? "1" : "0"} />
       <input type="hidden" name="teamsEnabled" value={teamsEnabled ? "1" : "0"} />
@@ -237,7 +238,7 @@ export function GroupForm({ group }: { group?: Group & { teams?: Team[] } }) {
         Icon={BookOpen}
         title="Okuma ve ceza kuralları"
         hint="Eserleri, günlük hedefi ve cezayı belirle. İstersen grubu ekiplere ayır."
-        summary={teamsEnabled ? `${teams.length} ekip · her ekibin kendi kuralı` : `${rules.books.map((b) => b.title).join(", ")} · günde ${rules.targetPages} sf · ${rules.penaltyMode === "FIXED" ? `${rules.penaltyAmount} TL/gün` : `${rules.penaltyAmount} TL/sayfa`}`}
+        summary={teamsEnabled ? `${teams.length} ekip · her ekibin kendi kuralı` : `${rules.books.map((b) => b.title).join(", ")} · günde ${rules.targetPages} sf · ${rules.penaltyMode === "FIXED" ? `${rules.penaltyAmount} TL/gün` : rules.penaltyMode === "HYBRID" ? `${rules.penaltyAmount} TL · -${rules.pageDiscount ?? 1} TL/sf` : `${rules.penaltyAmount} TL/sayfa`}`}
         collapsible={edit}
       >
         <Toggle checked={teamsEnabled} onChange={toggleTeams} title="Grubu ekiplere böl" desc="Katılanlar ekibini seçer; ekip değişikliği yönetici onayıyla olur." />

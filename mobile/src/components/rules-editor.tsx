@@ -1,5 +1,5 @@
 import { BookPicker, BookSuggestions, useAutoLink } from "./book-match";
-import { BookOpen, CalendarX2, Check, CheckCheck, Clock, FileMinus2, Minus, Plus, Trash2, X } from "lucide-react-native";
+import { BookOpen, CalendarX2, Check, CheckCheck, Clock, FileMinus2, Minus, Plus, Scale, Trash2, X } from "lucide-react-native";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { fonts, radius, useColors } from "@/lib/theme";
 import { BAB_PER_PAGE, formatAmount, formatMinutes, isBabBook, penaltyFor, toPages, type Book, type ReadUnit, type Rules } from "@/lib/types";
@@ -171,13 +171,18 @@ export function RulesEditor({ value, onChange }: { value: Rules; onChange: (r: R
     onChange(next);
   };
   const fixed = value.penaltyMode === "FIXED";
+  // Karma: alt sınır cezası + alt sınırın altında okunan her sayfa için indirim
+  const hybrid = value.penaltyMode === "HYBRID";
+  const withMin = fixed || hybrid;
   const unit: ReadUnit = value.readUnit ?? "PAGES";
   const minutes = unit === "MINUTES";
+  const half = minutes ? Math.floor(value.minPages / 2 / 15) * 15 : Math.floor(value.minPages / 2);
   const f = (n: number) => formatAmount(n, unit, true);
   const t = value.targetPages;
   const outcomes = [
     { Icon: CheckCheck, color: c.success, label: `Hedefi okudu (${f(t)}${minutes ? " ya da fazlası" : "+"})`, pay: 0 },
     { Icon: Check, color: c.warning, label: `Alt sınırı okudu (${f(value.minPages)})`, pay: penaltyFor(value, value.minPages) },
+    ...(hybrid && half > 0 ? [{ Icon: BookOpen, color: "#ea580c", label: `Alt sınırın altında ${f(half)} okudu`, pay: penaltyFor(value, half) }] : []),
     { Icon: X, color: c.destructive, label: "Hiç okumadı", pay: penaltyFor(value, 0) },
   ];
   return (
@@ -199,21 +204,28 @@ export function RulesEditor({ value, onChange }: { value: Rules; onChange: (r: R
           options={[
             { value: "FIXED", label: "Günlük ceza", hint: "Hedef tutmazsa sabit tutar", icon: CalendarX2 },
             { value: "PER_PAGE", label: minutes ? "Eksik süre başına" : "Eksik sayfa başına", hint: minutes ? "Kalan her 15 dk için" : "Kalan her sayfa için", icon: FileMinus2 },
+            { value: "HYBRID", label: "Karma", hint: minutes ? "Okunan her 15 dk cezadan düşer" : "Okunan her sayfa cezadan düşer", icon: Scale },
           ]}
         />
       </Step>
       <Step n={3} title="Okunacak eserler">
         <BooksEditor books={value.books} unit={unit} onChange={(books) => set({ books })} />
         <Muted>
-          Günlük toplam: hedef {f(t)} · alt sınır {f(value.minPages)}. {fixed ? "Alt sınırı okuyan indirimli, altında kalan tam ceza öder." : minutes ? "Hedefe eksik kalan her 15 dakika için ceza yazılır." : "Hedefe eksik kalan her sayfa için ceza yazılır."}
+          Günlük toplam: hedef {f(t)} · alt sınır {f(value.minPages)}. {hybrid ? `Alt sınırı okuyan alt sınır cezasını öder; altında kalanın cezasından okuduğu her ${minutes ? "15 dakika" : "sayfa"} için indirim düşülür.` : fixed ? "Alt sınırı okuyan indirimli, altında kalan tam ceza öder." : minutes ? "Hedefe eksik kalan her 15 dakika için ceza yazılır." : "Hedefe eksik kalan her sayfa için ceza yazılır."}
         </Muted>
       </Step>
-      <Step n={4} title={fixed ? "Günlük ceza" : minutes ? "Eksik 15 dakika başına ceza" : "Eksik sayfa başına ceza"}>
-        <Stepper label={fixed ? "Hedefi tutmayan öder" : minutes ? "Eksik her 15 dakika için" : "Eksik her sayfa için"} value={value.penaltyAmount} onChange={(penaltyAmount) => set({ penaltyAmount })} min={0} max={100000} step={fixed ? 5 : 1} unit="TL" presets={fixed ? [10, 20, 50, 100] : [1, 2, 5, 10]} />
+      <Step n={4} title={hybrid ? "Tam ceza (hiç okumayan)" : fixed ? "Günlük ceza" : minutes ? "Eksik 15 dakika başına ceza" : "Eksik sayfa başına ceza"}>
+        <Stepper label={hybrid ? "Hiç okumayan öder" : fixed ? "Hedefi tutmayan öder" : minutes ? "Eksik her 15 dakika için" : "Eksik her sayfa için"} value={value.penaltyAmount} onChange={(penaltyAmount) => set({ penaltyAmount })} min={0} max={100000} step={withMin ? 5 : 1} unit="TL" presets={withMin ? [10, 20, 50, 100] : [1, 2, 5, 10]} />
       </Step>
-      {fixed && (
+      {withMin && (
         <Step n={5} title="Alt sınırı okuyana indirim">
           <Stepper label="Cezadan indirim" value={value.minDiscount} onChange={(minDiscount) => set({ minDiscount })} min={0} max={100} step={5} unit="%" presets={[0, 25, 50, 75]} />
+        </Step>
+      )}
+      {hybrid && (
+        <Step n={6} title={minutes ? "Alt sınırın altında 15 dk başına indirim" : "Alt sınırın altında sayfa başına indirim"}>
+          <Stepper label={minutes ? "Okunan her 15 dk cezadan düşer" : "Okunan her sayfa cezadan düşer"} value={value.pageDiscount ?? 1} onChange={(pageDiscount) => set({ pageDiscount })} min={0} max={100000} step={1} unit="TL" presets={[1, 2, 5, 10]} />
+          <Muted>İndirimle ceza, alt sınır cezasının altına inmez (alt sınırı okumak her zaman daha avantajlı).</Muted>
         </Step>
       )}
       <View style={{ borderRadius: radius + 6, borderWidth: 1, borderColor: c.border, backgroundColor: c.muted, padding: 12, gap: 8 }}>

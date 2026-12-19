@@ -157,7 +157,7 @@ export async function getAdminData(id: string, userId: string) {
   return { group, members, requests, invites, dues, unpaidPenalties, money, teamChanges, defaultDueAt: defaultDueAt(group) };
 }
 
-const teamRules = { id: true, name: true, penaltyMode: true, readUnit: true, targetPages: true, minPages: true, penaltyAmount: true, minDiscount: true, books: true } as const;
+const teamRules = { id: true, name: true, penaltyMode: true, readUnit: true, targetPages: true, minPages: true, penaltyAmount: true, minDiscount: true, pageDiscount: true, books: true } as const;
 
 /** Gruplar sayfası: üye olduğum gruplar (bugünkü durumla) ve keşfedilecek herkese açık gruplar (kurallar ve ekip hedefleriyle) */
 export async function getGroupsOverview(userId: string, q: string) {
@@ -218,7 +218,7 @@ export async function getGroupsOverview(userId: string, q: string) {
       books: rules.books.map((b) => b.title),
       penalty: describePenalty(rules),
       // Kartta tek satırlık özet için kısa ceza yazısı
-      penaltyShort: rules.penaltyMode === "PER_PAGE" ? `${rules.penaltyAmount} TL/${rules.readUnit === "MINUTES" ? "15 dk" : "sf"}` : `${rules.penaltyAmount} TL`,
+      penaltyShort: rules.penaltyMode === "HYBRID" ? `${rules.penaltyAmount} TL · -${rules.pageDiscount ?? 1}/${rules.readUnit === "MINUTES" ? "15 dk" : "sf"}` : rules.penaltyMode === "PER_PAGE" ? `${rules.penaltyAmount} TL/${rules.readUnit === "MINUTES" ? "15 dk" : "sf"}` : `${rules.penaltyAmount} TL`,
       // Okuma hesabı (saat hesabında myTarget / myMin / myPages dakika)
       unit: rules.readUnit,
       debt: debts.find((d) => d.groupId === m.groupId)?._sum.amount ?? 0,

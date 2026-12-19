@@ -15,7 +15,7 @@ type TeamDraft = Rules & { id?: string; name: string; key: string };
 const DEFAULT_RULES: Rules = { penaltyMode: "FIXED", readUnit: "PAGES", targetPages: 20, minPages: 10, penaltyAmount: 20, minDiscount: 50, books: [{ id: "kitap1", title: "Risale-i Nur Külliyatı", targetPages: 20, minPages: 10 }] };
 const pick = (r: Omit<Rules, "books"> & { books?: unknown }): Rules => {
   const books = booksOf(r);
-  return { penaltyMode: r.penaltyMode, readUnit: r.readUnit === "MINUTES" ? "MINUTES" : "PAGES", targetPages: books.reduce((s, b) => s + toPages(b.targetPages, isBabBook(b.title, r.readUnit)), 0), minPages: books.reduce((s, b) => s + toPages(b.minPages, isBabBook(b.title, r.readUnit)), 0), penaltyAmount: r.penaltyAmount, minDiscount: r.minDiscount, books };
+  return { penaltyMode: r.penaltyMode, readUnit: r.readUnit === "MINUTES" ? "MINUTES" : "PAGES", targetPages: books.reduce((s, b) => s + toPages(b.targetPages, isBabBook(b.title, r.readUnit)), 0), minPages: books.reduce((s, b) => s + toPages(b.minPages, isBabBook(b.title, r.readUnit)), 0), penaltyAmount: r.penaltyAmount, minDiscount: r.minDiscount, pageDiscount: r.pageDiscount ?? 1, books };
 };
 
 /** Ayar bölümü: başlıkta güncel ayarın özeti; düzenlemede kapalı başlar, dokununca açılır */
@@ -63,7 +63,7 @@ function TeamCard({ team, index, canRemove, onChange, onRemove }: { team: TeamDr
       ) : (
         <Muted>
           {team.readUnit === "MINUTES" ? "Saat hesabı" : "Sayfa hesabı"} · {team.books.length} eser · günde {formatAmount(team.targetPages, team.readUnit, true)} · alt sınır {formatAmount(team.minPages, team.readUnit)} ·{" "}
-          {team.penaltyMode === "FIXED" ? `${team.penaltyAmount} TL (%${team.minDiscount} indirim)` : `${team.penaltyAmount} TL/eksik ${team.readUnit === "MINUTES" ? "15 dk" : "sayfa"}`}
+          {team.penaltyMode === "FIXED" ? `${team.penaltyAmount} TL (%${team.minDiscount} indirim)` : team.penaltyMode === "HYBRID" ? `${team.penaltyAmount} TL · -${team.pageDiscount ?? 1} TL/${team.readUnit === "MINUTES" ? "15 dk" : "sf"}` : `${team.penaltyAmount} TL/eksik ${team.readUnit === "MINUTES" ? "15 dk" : "sayfa"}`}
         </Muted>
       )}
     </View>
@@ -154,7 +154,7 @@ export function GroupForm({ group, onSubmit, submitting, submitLabel }: { group?
         icon={BookOpen}
         title="Okuma ve ceza kuralları"
         hint="Eserleri, günlük hedefi ve cezayı belirle. İstersen grubu ekiplere ayır."
-        summary={teamsEnabled ? `${teams.length} ekip · her ekibin kendi kuralı` : `${rules.books.map((x) => x.title).join(", ")} · günde ${formatAmount(rules.targetPages, rules.readUnit)} · ${rules.penaltyMode === "FIXED" ? `${rules.penaltyAmount} TL/gün` : `${rules.penaltyAmount} TL/${rules.readUnit === "MINUTES" ? "15 dk" : "sayfa"}`}`}
+        summary={teamsEnabled ? `${teams.length} ekip · her ekibin kendi kuralı` : `${rules.books.map((x) => x.title).join(", ")} · günde ${formatAmount(rules.targetPages, rules.readUnit)} · ${rules.penaltyMode === "FIXED" ? `${rules.penaltyAmount} TL/gün` : rules.penaltyMode === "HYBRID" ? `${rules.penaltyAmount} TL · -${rules.pageDiscount ?? 1} TL/sf` : `${rules.penaltyAmount} TL/${rules.readUnit === "MINUTES" ? "15 dk" : "sayfa"}`}`}
         collapsible={edit}
       >
         <Row style={{ justifyContent: "space-between" }}>
