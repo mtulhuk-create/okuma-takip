@@ -1,8 +1,8 @@
 // Mobil uygulamanın (APK) cihazda yerel bildirim planlaması için kullandığı uç nokta.
 import { auth } from "@clerk/nextjs/server";
 import { getDb } from "@/lib/db";
-import { rulesFor } from "@/lib/rules";
-import { currentPeriod, periodFor, shiftDayKey } from "@/lib/schedule";
+import { formatAmount, logPages, parseBookLogs, rulesFor } from "@/lib/rules";
+import { DAY, DAY_NAMES, MIN, currentPeriod, daysLeftInWeek, isWeekly, minuteToTime, periodFor, shiftPeriodKey, type Period } from "@/lib/schedule";
 import { signQuickToken } from "@/lib/token";
 
 /** ?days=N: kaç okuma günü ileriye planlanacak (tam sürüm 7, Lite 4; varsayılan 4) */
@@ -21,13 +21,17 @@ export async function GET(req: Request) {
   for (const m of memberships) {
     const g = m.group;
     const cur = currentPeriod(now, g);
+    // Haftalıkta bu hafta ve gelecek hafta
+    const count = isWeekly(g) ? 2 : days;
     const logs = await db.readingLog.findMany({
-      where: { groupId: g.id, userId, dayKey: { in: Array.from({ length: days }, (_, i) => shiftDayKey(cur.dayKey, i)) } },
+      where: { groupId: g.id, userId, dayKey: { in: Array.from({ length: count }, (_, i) => shiftPeriodKey(cur.dayKey, i, g)) } },
     });
-    const reported = new Set(logs.map((l) => l.dayKey));
+    // Haftalıkta kısmi bildirim "bildirdi" sayılmaz: hatırlatmalar hedef okunana kadar sürer
+    const r = rulesFor(g, m);
+    const reported = new Set(logs.filter((l) => !isWeekly(g) || l.kefaret > 0 || l.pages >= l.requiredPages).map((l) => l.dayKey));
     const periods = [];
-    for (let i = 0; i < days; i++) {
-      const p = periodFor(shiftDayKey(cur.dayKey, i), g);
+    for (let i = 0; i < count; i++) {
+      const p = periodFor(shiftPeriodKey(cur.dayKey, i, g), g);
       if (p.deadline <= now) continue;
       periods.push({
         dayKey: p.dayKey,
@@ -38,18 +42,50 @@ export async function GET(req: Request) {
         token: await signQuickToken(userId, g.id, p.dayKey, p.deadline).catch(() => ""),
       });
     }
+    const weekLog = logs.find((l) => l.dayKey === cur.dayKey);
     result.push({
       groupId: g.id,
       name: g.name,
-      dailyPages: rulesFor(g, m).targetPages,
+      dailyPages: r.targetPages,
       // Saat hesabında dailyPages / minPages dakikadır
-      unit: rulesFor(g, m).readUnit,
-      minPages: rulesFor(g, m).minPages,
-      books: rulesFor(g, m).books.map((b) => b.title),
+      unit: r.readUnit,
+      minPages: r.minPages,
+      books: r.books.map((b) => b.title),
       reminderHours: g.reminderHours,
+      // Haftalık grup: her gün günlük hedef hatırlatması (hesap gününe kalan gün ve haftanın toplamıyla)
+      ...(isWeekly(g)
+        ? { weekly: { weekDay: g.weekDay, deadline: periodFor(cur.dayKey, g).deadline.toISOString(), daily: r.daily.target, pagesSoFar: weekLog ? logPages(parseBookLogs(weekLog.books)) || weekLog.pages : 0, reminders: weeklyReminders(g, r, cur, weekLog ? logPages(parseBookLogs(weekLog.books)) || weekLog.pages : 0, now) } }
+        : {}),
       eligibleFrom: m.joinedAt.toISOString(),
       periods,
     });
   }
   return Response.json({ groups: result });
+}
+
+type WeeklyGroup = Parameters<typeof periodFor>[1] & { id: string; name: string; weekDay: number };
+
+/**
+ * Haftalık grupta hafta boyunca her gün, son bildirim saatinden `reminderHours` (yoksa 2) saat önce:
+ * "Bugünkü günlük hedefin 10 sf · hesap gününe 3 gün kaldı · haftalık toplam 70 sf (şu ana kadar 20 sf)".
+ * Hedef okunduysa hatırlatma yok.
+ */
+function weeklyReminders(g: WeeklyGroup, r: ReturnType<typeof rulesFor>, p: Period, soFar: number, now: Date) {
+  if (soFar >= r.targetPages) return [];
+  const hours = g.reminderHours > 0 ? g.reminderHours : 2;
+  const out: { id: string; at: string; title: string; body: string }[] = [];
+  const f = (n: number) => formatAmount(n, r.readUnit);
+  for (let i = 6; i >= 0; i--) {
+    const at = new Date(p.deadline.getTime() - i * DAY - hours * 60 * MIN);
+    if (at <= now || at < p.start) continue;
+    const left = daysLeftInWeek(at, p, g.tzOffset);
+    const when = left === 0 ? `Hesap bugün ${minuteToTime(g.deadlineMinute)}` : `${DAY_NAMES[g.weekDay]} hesabına ${left} gün kaldı`;
+    out.push({
+      id: `wrem-${g.id}-${p.dayKey}-${i}`,
+      at: at.toISOString(),
+      title: left === 0 ? `⏳ ${g.name}: haftalık hesap bugün` : `📚 ${g.name}: günlük hedefin ${f(r.daily.target)}`,
+      body: `${when}. Haftalık hedef toplam ${f(r.targetPages)}, şu ana kadar ${f(soFar)} girdin — okuduklarını haftalık karta ekle.`,
+    });
+  }
+  return out;
 }

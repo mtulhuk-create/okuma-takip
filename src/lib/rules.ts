@@ -101,7 +101,7 @@ export function formatBookAmount(n: number, unit: ReadUnit | null | undefined, b
 /** Birimin adı (cümle içinde): "sayfa" / "dakika" */
 export const unitWord = (unit: ReadUnit | null | undefined) => (unit === "MINUTES" ? "dakika" : "sayfa");
 type TeamLike = RulesRow & { id: string; name: string };
-type GroupLike = RulesRow & { teamsEnabled: boolean; teams?: TeamLike[]; framesEnabled?: boolean };
+type GroupLike = RulesRow & { teamsEnabled: boolean; teams?: TeamLike[]; framesEnabled?: boolean; periodType?: string | null };
 
 function parseBooks(v: unknown): Book[] {
   if (!Array.isArray(v)) return [];
@@ -166,9 +166,28 @@ export function teamTiers(group: GroupLike): Map<string, Tier> {
   return out;
 }
 
-export function rulesFor(group: GroupLike, member: { teamId: string | null }): Rules & { teamName: string | null } {
+/** Haftalık grupta hedefler: günlük hedef × 7 */
+export const WEEK_DAYS = 7;
+
+/**
+ * Üyenin dönem kuralları. Haftalık grupta hedef, alt sınır ve eser hedefleri günlük değerlerin 7 katıdır;
+ * günlük değerler hatırlatmalar için `daily` içinde.
+ */
+export function rulesFor(group: GroupLike, member: { teamId: string | null }): Rules & { teamName: string | null; weekly: boolean; daily: { target: number; min: number } } {
   const team = teamsActive(group) ? group.teams!.find((t) => t.id === member.teamId) : undefined;
-  return { ...pickRules(team ?? group), teamName: team?.name ?? null };
+  const r = pickRules(team ?? group);
+  const daily = { target: r.targetPages, min: r.minPages };
+  if (group.periodType !== "WEEKLY") return { ...r, teamName: team?.name ?? null, weekly: false, daily };
+  const k = WEEK_DAYS;
+  return {
+    ...r,
+    targetPages: r.targetPages * k,
+    minPages: r.minPages * k,
+    books: r.books.map((b) => ({ ...b, targetPages: b.targetPages * k, minPages: b.minPages * k })),
+    teamName: team?.name ?? null,
+    weekly: true,
+    daily,
+  };
 }
 
 export type Category = "read" | "min" | "none";

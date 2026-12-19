@@ -13,7 +13,7 @@ import { getDb } from "./db";
 const publicUser = { select: { id: true, name: true, username: true, imageUrl: true } } as const;
 // Grup içinde gösterilen kullanıcılar: ad, grup ayarına göre (girdiği / hesap adı / ikisi)
 const groupUser = { select: { id: true, name: true, accountName: true, username: true, imageUrl: true } } as const;
-import { currentPeriod, defaultDueAt, openPeriod, periodFor, shiftDayKey } from "./schedule";
+import { currentPeriod, defaultDueAt, openPeriod, periodFor, shiftPeriodKey } from "./schedule";
 import { unreadCounts } from "./unread";
 
 /** Bugün sayfası: her grup için güncel gün kartı ve son 7 günün özeti. */
@@ -115,7 +115,7 @@ export async function getGroupDetail(id: string, userId: string) {
   const now = new Date();
   const period = currentPeriod(now, group);
   const open = openPeriod(now, group);
-  const days = Array.from({ length: 7 }, (_, i) => shiftDayKey(period.dayKey, i - 6));
+  const days = Array.from({ length: 7 }, (_, i) => shiftPeriodKey(period.dayKey, i - 6, group));
   const [logs, penalties, dues, teamChange] = await Promise.all([
     db.readingLog.findMany({ where: { groupId: id, dayKey: { in: days } } }),
     db.penalty.findMany({ where: { groupId: id, userId }, orderBy: { dayKey: "desc" }, take: 30 }),

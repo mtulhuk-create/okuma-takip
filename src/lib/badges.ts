@@ -6,10 +6,12 @@ import type { Badge, BadgeKind, Group } from "@prisma/client";
 import { getDb } from "./db";
 import { notifyUsers } from "./notify";
 import { publish } from "./realtime";
-import { periodFor, shiftDayKey } from "./schedule";
+import { isWeekly, periodFor, shiftPeriodKey } from "./schedule";
 
 export const GOOD_LABEL = "Maşallah";
 export const STREAK_DAYS = 7;
+/** Haftalık grupta rozet serisi: 4 hafta üst üste (kaldırma 2 hafta) */
+export const STREAK_WEEKS = 4;
 const REMOVE_AFTER = 2;
 export const VOTE_MS = 24 * 3_600_000;
 
@@ -50,9 +52,12 @@ async function badgeMessage(groupId: string, badgeId: string, event: "VOTE" | "A
 export async function processBadges(g: Group, upTo: string) {
   if (!g.badgesEnabled) return 0;
   const db = getDb();
-  const first = shiftDayKey(upTo, -(STREAK_DAYS - 1));
+  const weekly = isWeekly(g);
+  const span = weekly ? STREAK_WEEKS : STREAK_DAYS;
+  const unit = weekly ? "hafta" : "gün";
+  const first = shiftPeriodKey(upTo, -(span - 1), g);
   const days: string[] = [];
-  for (let d = first; d <= upTo; d = shiftDayKey(d, 1)) days.push(d);
+  for (let d = first; d <= upTo; d = shiftPeriodKey(d, 1, g)) days.push(d);
   const members = await db.groupMember.findMany({ where: { groupId: g.id, status: "ACTIVE" }, include: { user: { select: { id: true, name: true } } } });
   if (!members.length) return 0;
   const [logs, badges] = await Promise.all([
@@ -77,7 +82,7 @@ export async function processBadges(g: Group, upTo: string) {
         await badgeMessage(g.id, current.id, "END");
         await notifyUsers([m.userId], {
           title: current.kind === "BAD" ? `🎉 ${g.name}: rozetin kalktı` : `${g.name}: Maşallah rozetin kalktı`,
-          body: current.kind === "BAD" ? `"${current.label}" rozeti 2 gün tam okuduğun için kalktı.` : "2 gün tam okumadığın için rozet kalktı. 7 gün üst üste tam okuyarak yeniden kazanabilirsin.",
+          body: current.kind === "BAD" ? `"${current.label}" rozeti 2 ${unit} tam okuduğun için kalktı.` : `2 ${unit} tam okumadığın için rozet kalktı. ${span} ${unit} üst üste tam okuyarak yeniden kazanabilirsin.`,
           url: `/gruplar/${g.id}`,
         }).catch(() => {});
         changed++;
@@ -97,7 +102,7 @@ export async function processBadges(g: Group, upTo: string) {
     if (allFull) {
       const b = await db.badge.create({ data: { groupId: g.id, userId: m.userId, kind: "GOOD", status: "ACTIVE", label: GOOD_LABEL, streakDay: upTo, awardedAt: new Date() } });
       await badgeMessage(g.id, b.id, "AWARD");
-      await notifyUsers([m.userId], { title: `🌟 ${g.name}: Maşallah!`, body: "7 gün üst üste tam okudun, Maşallah rozetini kazandın.", url: `/gruplar/${g.id}` }, { inApp: true }).catch(() => {});
+      await notifyUsers([m.userId], { title: `🌟 ${g.name}: Maşallah!`, body: `${span} ${unit} üst üste tam okudun, Maşallah rozetini kazandın.`, url: `/gruplar/${g.id}` }, { inApp: true }).catch(() => {});
     } else {
       const b = await db.badge.create({ data: { groupId: g.id, userId: m.userId, kind: "BAD", status: "VOTING", streakDay: upTo, voteUntil: new Date(Date.now() + VOTE_MS) } });
       await badgeMessage(g.id, b.id, "VOTE");
@@ -116,7 +121,7 @@ export async function finalizeVotes(groupId?: string, now = new Date()) {
   const db = getDb();
   const due = await db.badge.findMany({
     where: { status: "VOTING", voteUntil: { lte: now }, ...(groupId ? { groupId } : {}) },
-    include: { options: { include: { _count: { select: { votes: true } } } }, group: { select: { id: true, name: true, lastSettledDay: true } } },
+    include: { options: { include: { _count: { select: { votes: true } } } }, group: { select: { id: true, name: true, lastSettledDay: true, periodType: true } } },
   });
   let n = 0;
   for (const b of due) {
@@ -132,7 +137,7 @@ export async function finalizeVotes(groupId?: string, now = new Date()) {
     const claim = await db.badge.updateMany({ where: { id: b.id, status: "VOTING" }, data: { status: "ACTIVE", label: pick.label, awardedAt: now } });
     if (!claim.count) continue;
     await badgeMessage(b.groupId, b.id, "AWARD");
-    await notifyUsers([b.userId], { title: `🏷️ ${b.group.name}: yeni rozetin`, body: `Grup arkadaşların sana "${pick.label}" rozetini seçti. 2 gün tam okursan kalkar.`, url: `/gruplar/${b.groupId}` }, { inApp: true }).catch(() => {});
+    await notifyUsers([b.userId], { title: `🏷️ ${b.group.name}: yeni rozetin`, body: `Grup arkadaşların sana "${pick.label}" rozetini seçti. 2 ${b.group.periodType === "WEEKLY" ? "hafta" : "gün"} tam okursan kalkar.`, url: `/gruplar/${b.groupId}` }, { inApp: true }).catch(() => {});
     await publish(b.groupId, { type: "refresh", reason: "badge" });
     n++;
   }

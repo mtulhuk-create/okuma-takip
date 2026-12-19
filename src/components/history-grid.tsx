@@ -155,7 +155,7 @@ export const STREAK_MIN = 3;
  * Okuma serisi rozeti (3 gün ve üstü). Tam seri (üst üste hedef) yeşil, alt sınır dahil seri turuncu.
  * sticker: kartın sağ üst kenarına hafif eğik yapışık durur (kart relative olmalı).
  */
-export function StreakBadge({ n, full, size = "sm", sticker }: { n: number; full?: boolean; size?: "sm" | "xs"; sticker?: boolean }) {
+export function StreakBadge({ n, full, size = "sm", sticker, weekly }: { n: number; full?: boolean; size?: "sm" | "xs"; sticker?: boolean; weekly?: boolean }) {
   if (n < STREAK_MIN) return null;
   return (
     <span
@@ -167,17 +167,17 @@ export function StreakBadge({ n, full, size = "sm", sticker }: { n: number; full
       } ${sticker ? "absolute -top-2.5 right-3 z-10 rotate-[5deg] shadow-sm" : ""}`}
     >
       <Flame className={size === "sm" ? "size-3.5" : "size-3"} fill="currentColor" />
-      {n} gün {full ? "tam seri" : "seri"}
+      {n} {weekly ? "hafta" : "gün"} {full ? "tam seri" : "seri"}
     </span>
   );
 }
 
 /** İsmin yanında küçük seri işareti (sohbet ve üye listesi) */
-export function StreakChip({ s }: { s?: { n: number; full: boolean } | null }) {
+export function StreakChip({ s }: { s?: { n: number; full: boolean; w?: boolean } | null }) {
   if (!s || s.n < STREAK_MIN) return null;
   return (
     <span
-      title={s.full ? `${s.n} gün tam seri` : `${s.n} gün seri`}
+      title={`${s.n} ${s.w ? "hafta" : "gün"} ${s.full ? "tam seri" : "seri"}`}
       className={`inline-flex shrink-0 items-center gap-0.5 rounded-full border px-1 text-[9px] font-bold ${
         s.full ? "border-emerald-400/60 bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300" : "border-orange-300/60 bg-orange-50 text-orange-700 dark:bg-orange-950 dark:text-orange-300"
       }`}

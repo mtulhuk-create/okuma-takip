@@ -17,6 +17,8 @@ export type ReportInput = {
   pages?: number;
   bookId?: string;
   bookChoice?: "read" | "min" | "none";
+  /** choice "pages" ile: eser eser girilen miktar (eserin biriminde; bab eserinde bab). Haftalık kartın ± girişi */
+  bookPages?: Record<string, number>;
   toggle?: boolean;
   /** Çevrimdışı yapılan işlem: işlemin yapıldığı an ve gün (internet gelince gönderilir) */
   at?: Date;
@@ -170,7 +172,16 @@ export async function submitReading(userId: string, groupId: string, input: Repo
   } else if (input.choice === "all") books = books.map((b) => ({ ...b, pages: b.target }));
   else if (input.choice === "min") books = books.map((b) => ({ ...b, pages: b.min }));
   else if (input.choice === "none") books = books.map((b) => ({ ...b, pages: 0 }));
-  else {
+  else if (input.bookPages) {
+    const max = rules.readUnit === "MINUTES" ? 1440 * 7 : 5000 * 7;
+    books = books.map((b) => {
+      const raw = input.bookPages![b.id];
+      if (raw == null) return b;
+      const v = Math.floor(Number(raw));
+      if (!Number.isFinite(v) || v < 0 || v > (b.bab ? max * BAB_PER_PAGE : max)) throw new Error(`${b.title}: geçerli bir miktar girin`);
+      return { ...b, pages: v };
+    });
+  } else {
     let left = Math.floor(Number(input.pages));
     if (rules.readUnit === "MINUTES") {
       // Saat hesabı: 15 dakikalık adımlar
@@ -210,7 +221,7 @@ export async function submitReading(userId: string, groupId: string, input: Repo
   // Gün kapandıktan sonra gelen çevrimdışı işlem: yazılmış cezayı yeni bildirime göre düzelt
   if (late) await fixSettledPenalty(member.group, member, period.dayKey, log.pages, { ...rules, targetPages: log.requiredPages, minPages: log.minPages });
   // Diğer gruplarda "aynı eser" olarak bağlanan kitaplar da işaretlenir (orada hedef kadar)
-  else await propagateLinkedBooks(userId, groupId, books, rules.readUnit).catch(() => {});
+  else await propagateLinkedBooks(userId, groupId, books, rules.readUnit, rules.weekly).catch(() => {});
   // Gün kapandıktan sonra gelen (çevrimdışı) işlemler bildirilmez
   if (!late) notifyMark(member.group, userId, period.dayKey, log);
   return { log, period, member, rules, undone: false as const };

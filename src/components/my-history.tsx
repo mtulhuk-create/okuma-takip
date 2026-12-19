@@ -6,7 +6,7 @@ import { useState } from "react";
 import type { Tier } from "./tier";
 import { HistoryGrid, MenuPicker, RangePicker, StatsLine, STREAK_MIN, StreakBadge, useHistory, type Stats } from "./history-grid";
 
-type Row = { start: string; cells: string; stats: Stats; streak: number; fullStreak?: number; tier?: Tier | null };
+type Row = { start: string; cells: string; stats: Stats; streak: number; fullStreak?: number; tier?: Tier | null; weekly?: boolean };
 type Data = { all: Row | null; groups: (Row & { group: { id: string; name: string } })[] };
 
 /** Bugün sayfası: kendi okuma geçmişin. Varsayılan tüm gruplar; menüden tek grup seçilebilir. */
@@ -24,7 +24,7 @@ export function MyHistory({ initial }: { initial: Data }) {
       {/* Seri rozeti: kartın sağ üst kenarında, hafif eğik */}
       {/* Seri ve ekip çerçevesi gruba özel: yalnızca tek grup gösterilirken (tüm gruplar birleşiminde yok).
           Tam seri (üst üste hedef) öncelikli; yoksa alt sınır dahil seri */}
-      {shownGroup && ((row.fullStreak ?? 0) >= STREAK_MIN ? <StreakBadge n={row.fullStreak!} full size="xs" sticker /> : <StreakBadge n={row.streak ?? 0} size="xs" sticker />)}
+      {shownGroup && ((row.fullStreak ?? 0) >= STREAK_MIN ? <StreakBadge n={row.fullStreak!} full size="xs" sticker weekly={row.weekly} /> : <StreakBadge n={row.streak ?? 0} size="xs" sticker weekly={row.weekly} />)}
       <div className="flex items-center gap-1.5">
         <RangePicker value={range} onChange={setRange} />
         <div className="min-w-0 flex-1">

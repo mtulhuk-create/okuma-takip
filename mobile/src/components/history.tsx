@@ -206,7 +206,7 @@ const STREAK_TONE = {
  * Okuma serisi rozeti (3 gün ve üstü). Tam seri (üst üste hedef) yeşil, alt sınır dahil seri turuncu.
  * sticker: kartın sağ üst kenarına hafif eğik yapışık durur.
  */
-export function StreakBadge({ n, full, small, sticker, kaza }: { n: number; full?: boolean; small?: boolean; sticker?: boolean; kaza?: boolean }) {
+export function StreakBadge({ n, full, small, sticker, kaza, weekly }: { n: number; full?: boolean; small?: boolean; sticker?: boolean; kaza?: boolean; weekly?: boolean }) {
   if (n < STREAK_MIN) return null;
   const t = STREAK_TONE[kaza ? "kaza" : full ? "full" : "normal"];
   return (
@@ -219,14 +219,14 @@ export function StreakBadge({ n, full, small, sticker, kaza }: { n: number; full
     >
       <Flame size={small ? 11 : 14} color={t.fg} fill={t.fg} />
       <Text style={{ fontFamily: fonts.bold, fontSize: small ? 10 : 12, color: t.fg }}>
-        {n} gün {full ? "tam seri" : "seri"}
+        {n} {weekly ? "hafta" : "gün"} {full ? "tam seri" : "seri"}
       </Text>
     </Row>
   );
 }
 
 /** İsmin yanında küçük seri işareti (sohbet ve üye listesi): alev ve gün sayısı */
-export function StreakChip({ s }: { s?: { n: number; full: boolean } | null }) {
+export function StreakChip({ s }: { s?: { n: number; full: boolean; w?: boolean } | null }) {
   if (!s || s.n < STREAK_MIN) return null;
   const t = STREAK_TONE[s.full ? "full" : "normal"];
   return (
@@ -423,7 +423,7 @@ export function MyHistorySection() {
       )}
       {/* Seri rozeti: kartın sağ üst kenarında, hafif eğik */}
       {/* Tam seri (üst üste hedef) öncelikli; yoksa alt sınır dahil seri */}
-      {view === "read" && row && groupRow ? (row.fullStreak ?? 0) >= STREAK_MIN ? <StreakBadge n={row.fullStreak!} full small sticker /> : <StreakBadge n={row.streak ?? 0} small sticker /> : null}
+      {view === "read" && row && groupRow ? (row.fullStreak ?? 0) >= STREAK_MIN ? <StreakBadge n={row.fullStreak!} full small sticker weekly={!!(row as { weekly?: boolean }).weekly} /> : <StreakBadge n={row.streak ?? 0} small sticker weekly={!!(row as { weekly?: boolean }).weekly} /> : null}
       {view === "kaza" && <StreakBadge n={kaza.data?.streak ?? 0} small sticker kaza />}
     </Card>
   );

@@ -4,7 +4,7 @@ import { getDb } from "./db";
 import { notifyEach } from "./notify";
 import { publish } from "./realtime";
 import { formatAmount, penaltyFor, rulesFor } from "./rules";
-import { DAY, MIN, currentPeriod, lastClosedPeriod, minuteToTime, openPeriod, periodFor, shiftDayKey } from "./schedule";
+import { DAY, DAY_NAMES, MIN, alignKey, currentPeriod, isWeekly, lastClosedPeriod, minuteToTime, openPeriod, periodFor, shiftDayKey, shiftPeriodKey } from "./schedule";
 import { DAY_ACTIONS, sendDayStart } from "./day-push";
 import { processDues } from "./dues";
 import { finalizeVotes, processBadges } from "./badges";
@@ -17,15 +17,16 @@ type G = Group & { teams: Team[] };
 /** Son saati geçen ve henüz hesaplanmamış günlerin cezalarını yazar. Sayfa açılışlarında da çağrılır. */
 export async function settleGroup(g: G, now = new Date()) {
   const closed = lastClosedPeriod(now, g);
-  let next = g.lastSettledDay ? shiftDayKey(g.lastSettledDay, 1) : currentPeriod(g.createdAt, g).dayKey;
+  // Haftalıkta bir sonraki hesap günü (dönem değişiminden kalan günlük anahtar da hizalanır)
+  let next = g.lastSettledDay ? alignKey(shiftDayKey(g.lastSettledDay, 1), g) : currentPeriod(g.createdAt, g).dayKey;
   if (closed.dayKey < next) return 0;
-  const floor = shiftDayKey(closed.dayKey, -6); // en fazla 7 gün geriye
+  const floor = shiftPeriodKey(closed.dayKey, isWeekly(g) ? -1 : -6, g); // en fazla 7 gün (haftalıkta 2 hafta) geriye
   if (next < floor) next = floor;
   // Aynı anda iki istek gelirse yalnızca biri hesaplasın
   const claim = await getDb().group.updateMany({ where: { id: g.id, lastSettledDay: g.lastSettledDay }, data: { lastSettledDay: closed.dayKey } });
   if (!claim.count) return 0;
   let total = 0;
-  for (let key = next; key <= closed.dayKey; key = shiftDayKey(key, 1)) {
+  for (let key = next; key <= closed.dayKey; key = shiftPeriodKey(key, 1, g)) {
     total += await settleDay(g, key);
     // Kefaret okuyanların planı ilerler, indirimin o güne düşen payı cezalarından düşülür
     await processKefaretDay(g, key).catch((e) => console.error("kefaret", e));
@@ -95,7 +96,9 @@ export async function runCron(now = new Date()) {
         const token = await signQuickToken(m.userId, g.id, open.dayKey, open.deadline);
         const msg =
           kind === "REMINDER"
-            ? { title: `📚 ${g.name}: okuma hatırlatması`, body: `Bugünkü ${formatAmount(r.targetPages, r.readUnit, true)} okumanı henüz bildirmedin. Son bildirim saati ${deadlineText}.`, tag: `rem-${g.id}` }
+            ? isWeekly(g)
+              ? { title: `📚 ${g.name}: haftalık hesap`, body: `Bu haftaki ${formatAmount(r.targetPages, r.readUnit, true)} okumanı henüz bildirmedin. Son bildirim ${DAY_NAMES[g.weekDay]} ${deadlineText}.`, tag: `rem-${g.id}` }
+              : { title: `📚 ${g.name}: okuma hatırlatması`, body: `Bugünkü ${formatAmount(r.targetPages, r.readUnit, true)} okumanı henüz bildirmedin. Son bildirim saati ${deadlineText}.`, tag: `rem-${g.id}` }
             : { title: `⏳ ${minsLeft} dakika kaldı · ${g.name}`, body: `Son bildirim ${deadlineText}. Okuduysan hemen bildir, yoksa ceza yazılacak!`, tag: `cd-${g.id}`, renotify: true };
         return { userId: m.userId, msg: { ...msg, url: `/bildir/${g.id}?t=${encodeURIComponent(token)}`, token, actions: DAY_ACTIONS } };
       }),

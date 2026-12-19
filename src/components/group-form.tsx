@@ -5,7 +5,7 @@ import { AlarmClock, AtSign, BookOpen, ChevronDown, Globe, Landmark, Lock, Penci
 import { useState } from "react";
 import { createGroup, updateGroup } from "@/app/actions";
 import { formatAmount, pickRules, type Rules } from "@/lib/rules";
-import { minuteToTime, periodLengthMinutes, timeToMinute } from "@/lib/schedule";
+import { DAY_NAMES, minuteToTime, periodLengthMinutes, timeToMinute } from "@/lib/schedule";
 import { BookSuggestProvider } from "./book-suggest";
 import { ActionForm, SubmitButton } from "./action-form";
 import { RulesEditor, Tiles } from "./rules-editor";
@@ -143,6 +143,10 @@ export function GroupForm({ group }: { group?: Group & { teams?: Team[] } }) {
   const [start, setStart] = useState(group?.startMinute ?? 0);
   const [deadline, setDeadline] = useState(group?.deadlineMinute ?? 1439);
   const [reminderHours, setReminderHours] = useState(group?.reminderHours ?? 2);
+  // Hesap dönemi: günlük ya da haftalık (haftalıkta hesap tek günde, hedef günlük × 7)
+  const [periodType, setPeriodType] = useState<"DAILY" | "WEEKLY">(group?.periodType ?? "DAILY");
+  const [weekDay, setWeekDay] = useState(group?.weekDay ?? 5);
+  const weekly = periodType === "WEEKLY";
   const [iban, setIban] = useState(group?.iban ?? "");
   const [dueOffset, setDueOffset] = useState(group?.dueOffsetDays ?? 0);
   const [kickOnExpire, setKickOnExpire] = useState(group?.kickOnExpire ?? true);
@@ -153,7 +157,7 @@ export function GroupForm({ group }: { group?: Group & { teams?: Team[] } }) {
   const [dayDetails, setDayDetails] = useState(group?.dayDetails ?? true);
   const edit = !!group;
   // Kaydedilmemiş değişiklik: seçimlerin ilk halinden farkı ya da metin alanlarına yazılması
-  const snapshot = JSON.stringify([visibility, chatPolicy, shareProgress, rules, teamsEnabled, teams, start, deadline, reminderHours, iban, dueOffset, kickOnExpire, nameDisplay, badgesEnabled, streaksEnabled, framesEnabled, dayDetails]);
+  const snapshot = JSON.stringify([visibility, chatPolicy, shareProgress, rules, teamsEnabled, teams, start, deadline, reminderHours, periodType, weekDay, iban, dueOffset, kickOnExpire, nameDisplay, badgesEnabled, streaksEnabled, framesEnabled, dayDetails]);
   const [saved, setSaved] = useState(snapshot);
   const [typed, setTyped] = useState(false);
   const dirty = typed || snapshot !== saved;
@@ -197,6 +201,8 @@ export function GroupForm({ group }: { group?: Group & { teams?: Team[] } }) {
       <input type="hidden" name="startTime" value={minuteToTime(start)} />
       <input type="hidden" name="deadlineTime" value={minuteToTime(deadline)} />
       <input type="hidden" name="reminderHours" value={reminderHours} />
+      <input type="hidden" name="periodType" value={periodType} />
+      <input type="hidden" name="weekDay" value={weekDay} />
       <input type="hidden" name="dueOffsetDays" value={dueOffset} />
       <input type="hidden" name="kickOnExpire" value={kickOnExpire ? "1" : "0"} />
       <input type="hidden" name="nameDisplay" value={nameDisplay} />
@@ -261,9 +267,52 @@ export function GroupForm({ group }: { group?: Group & { teams?: Team[] } }) {
         Icon={AlarmClock}
         title="Zamanlama"
         hint="Türkiye saati"
-        summary={`${minuteToTime(start)} – ${nextDay ? "ertesi gün " : ""}${minuteToTime(deadline)}${reminderHours ? ` · ${reminderHours} sa önce uyarı` : " · uyarı kapalı"}`}
+        summary={
+          weekly
+            ? `Haftalık · ${DAY_NAMES[weekDay]} ${minuteToTime(deadline)}${reminderHours ? ` · her gün ${reminderHours} sa önce hatırlatma` : ""}`
+            : `${minuteToTime(start)} – ${nextDay ? "ertesi gün " : ""}${minuteToTime(deadline)}${reminderHours ? ` · ${reminderHours} sa önce uyarı` : " · uyarı kapalı"}`
+        }
         collapsible={edit}
       >
+        <div>
+          <p className="label">Hesap dönemi</p>
+          <div className="grid grid-cols-2 gap-1.5">
+            {(["DAILY", "WEEKLY"] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setPeriodType(t)}
+                className={`rounded-lg border px-3 py-2 text-sm font-semibold transition-colors ${periodType === t ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-muted"}`}
+              >
+                {t === "DAILY" ? "Günlük" : "Haftalık"}
+              </button>
+            ))}
+          </div>
+        </div>
+        {weekly ? (
+          <>
+            <div>
+              <p className="label">Hesap günü</p>
+              <div className="grid grid-cols-7 gap-1">
+                {[1, 2, 3, 4, 5, 6, 0].map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setWeekDay(d)}
+                    className={`rounded-md border px-0.5 py-1.5 text-[11px] font-semibold transition-colors ${weekDay === d ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-muted"}`}
+                  >
+                    {DAY_NAMES[d].slice(0, 3)}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label className="label">Son bildirim saati ({DAY_NAMES[weekDay]})</label>
+              <input type="time" required className="input h-12 text-lg font-semibold" value={minuteToTime(deadline)} onChange={(e) => setDeadline(timeToMinute(e.target.value) ?? deadline)} />
+            </div>
+          </>
+        ) : (
+        <>
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="label">Gün başlar</label>
@@ -275,8 +324,10 @@ export function GroupForm({ group }: { group?: Group & { teams?: Team[] } }) {
           </div>
         </div>
         <Timeline start={start} deadline={deadline} reminderHours={reminderHours} />
+        </>
+        )}
         <div>
-          <p className="label">Son saatten önce uyarı</p>
+          <p className="label">{weekly ? "Her gün hatırlatma (son saatten önce)" : "Son saatten önce uyarı"}</p>
           <div className="flex flex-wrap gap-1.5">
             {[0, 1, 2, 3, 6, 12].map((h) => (
               <button
@@ -290,11 +341,18 @@ export function GroupForm({ group }: { group?: Group & { teams?: Team[] } }) {
             ))}
           </div>
         </div>
+        {weekly ? (
+          <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
+            Hafta her <b className="text-foreground">{DAY_NAMES[weekDay]} {minuteToTime(deadline)}</b>&apos;de kapanır ve yenisi başlar. Haftalık hedef günlük hedefin 7 katıdır; okunan sayfalar hafta boyunca
+            haftalık karta eklenir. Her gün günlük hedef, hesaba kalan gün ve haftalık toplam hatırlatılır. Kefaret, seri ve rozetler hafta hafta sayılır.
+          </p>
+        ) : (
         <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
           Her gün <b className="text-foreground">{minuteToTime(start)}</b>&apos;de başlar, {nextDay ? "ertesi gün " : ""}
           <b className="text-foreground">{minuteToTime(deadline)}</b>&apos;de kapanır.
           {reminderHours > 0 && ` ${reminderHours} saat önce uyarı,`} son 10 dakika kala son çağrı gelir.
         </p>
+        )}
       </Section>
 
       <Section

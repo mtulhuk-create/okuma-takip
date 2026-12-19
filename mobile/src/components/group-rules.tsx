@@ -1,16 +1,22 @@
 import { AlarmClock, BookOpen, Coins, MessagesSquare } from "lucide-react-native";
 import { Text, View } from "react-native";
-import { minuteToTime } from "@/lib/format";
+import { DAY_NAMES, minuteToTime } from "@/lib/format";
 import { fonts, useColors } from "@/lib/theme";
 import { booksOf, describePenalty, isBabBook, type Rules } from "@/lib/types";
 import { Card, Muted, Row } from "./ui";
 
-export function GroupRules({ rules, startMinute, deadlineMinute, chatPolicy, title }: { rules: Omit<Rules, "books"> & { books?: unknown }; startMinute: number; deadlineMinute: number; chatPolicy?: "ALL" | "ADMINS"; title?: string }) {
+export function GroupRules({ rules, startMinute, deadlineMinute, chatPolicy, title, periodType, weekDay }: { rules: Omit<Rules, "books"> & { books?: unknown }; startMinute: number; deadlineMinute: number; chatPolicy?: "ALL" | "ADMINS"; title?: string; periodType?: string; weekDay?: number }) {
   const c = useColors();
+  // Haftalık grupta eser hedefleri haftalık (günlük × 7) gösterilir
+  const weekly = periodType === "WEEKLY";
+  // Üyenin kuralları (sunucuda rulesFor) zaten haftalık gelir (weekly: true); grup kuralları günlüktür
+  const k = weekly && !(rules as { weekly?: boolean }).weekly ? 7 : 1;
   const books = booksOf(rules);
   const items: { Icon: typeof BookOpen; label: string; value: string }[] = [
     { Icon: Coins, label: "Ceza", value: describePenalty(rules) },
-    { Icon: AlarmClock, label: "Okuma günü", value: `${minuteToTime(startMinute)} – ${minuteToTime(deadlineMinute)}` },
+    weekly
+      ? { Icon: AlarmClock, label: "Haftalık hesap", value: `${DAY_NAMES[weekDay ?? 5]} ${minuteToTime(deadlineMinute)}` }
+      : { Icon: AlarmClock, label: "Okuma günü", value: `${minuteToTime(startMinute)} – ${minuteToTime(deadlineMinute)}` },
     ...(chatPolicy ? [{ Icon: MessagesSquare, label: "Sohbet", value: chatPolicy === "ALL" ? "Herkes yazabilir" : "Yalnızca yöneticiler" }] : []),
   ];
   return (
@@ -27,8 +33,8 @@ export function GroupRules({ rules, startMinute, deadlineMinute, chatPolicy, tit
               {b.title}
             </Text>
             <Muted>
-              günde {b.targetPages}
-              {isBabBook(b.title, rules.readUnit) ? " bab" : ""} · alt sınır {b.minPages}
+              {weekly ? "haftada" : "günde"} {b.targetPages * k}
+              {isBabBook(b.title, rules.readUnit) ? " bab" : ""} · alt sınır {b.minPages * k}
             </Muted>
           </Row>
         ))}

@@ -54,6 +54,16 @@ export function formatDuration(ms: number) {
 const DAYS_TR = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
 const MONTHS_LONG = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
 
+export const DAY_NAMES = DAYS_TR;
+
+/** Haftalık kart başlığı: "13 – 19 Aralık" (ay değişirse "28 Kasım – 4 Aralık") */
+export function formatWeekRange(key: string) {
+  const [y, m, d] = key.split("-").map(Number);
+  const s = new Date(Date.UTC(y, m - 1, d) - 6 * 86_400_000);
+  const sm = s.getUTCMonth();
+  return sm === m - 1 ? `${s.getUTCDate()} – ${d} ${MONTHS_LONG[m - 1]}` : `${s.getUTCDate()} ${MONTHS_LONG[sm]} – ${d} ${MONTHS_LONG[m - 1]}`;
+}
+
 export function formatDayLong(dayKey: string) {
   const [y, m, d] = dayKey.split("-").map(Number);
   return `${d} ${MONTHS_LONG[m - 1]} ${DAYS_TR[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}`;

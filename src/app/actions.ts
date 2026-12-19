@@ -21,7 +21,7 @@ import { pushData } from "@/lib/fcm";
 import { authorBadge } from "@/lib/author-badge";
 import { checkMediaUrl, destroyMedia, mediaView, uploadTicket } from "@/lib/media";
 import { submitReading, type ReportChoice } from "@/lib/reading";
-import { DAY, MIN, formatDateTime, timeToMinute } from "@/lib/schedule";
+import { DAY, MIN, currentPeriod, formatDateTime, lastClosedPeriod, timeToMinute } from "@/lib/schedule";
 
 type Prev = ActionState;
 
@@ -142,6 +142,9 @@ function parseGroupForm(fd: FormData, teamRules?: RulesInput, keep?: Set<string>
     startMinute,
     deadlineMinute,
     reminderHours: int(fd, "reminderHours", 0, 23, "Uyarı süresi"),
+    // Hesap dönemi: eski istemciler göndermezse değişmez
+    periodType: fd.get("periodType") == null || fd.get("periodType") === "" ? undefined : str(fd, "periodType") === "WEEKLY" ? ("WEEKLY" as const) : ("DAILY" as const),
+    weekDay: fd.get("weekDay") == null || fd.get("weekDay") === "" ? undefined : int(fd, "weekDay", 0, 6, "Hesap günü"),
     // Eski istemciler göndermezse ay sonu (0) kalır
     dueOffsetDays: fd.get("dueOffsetDays") == null || fd.get("dueOffsetDays") === "" ? undefined : int(fd, "dueOffsetDays", -25, 28, "Vade günü"),
     kickOnExpire: fd.get("kickOnExpire") == null ? undefined : str(fd, "kickOnExpire") === "1",
@@ -217,13 +220,27 @@ export async function updateGroup(_: Prev, fd: FormData) {
     const badgeDay = cur.lastSettledDay ?? "";
     const badgesSince = data.badgesEnabled && !cur.badgesEnabled ? badgeDay : undefined;
     if (data.badgesEnabled === false && cur.badgesEnabled) await closeAllBadges(groupId, badgeDay);
-    await db.group.update({ where: { id: groupId }, data: { ...data, teamsEnabled: enabled, ...(badgesSince !== undefined ? { badgesSince } : {}) } });
+    // Hesap dönemi (günlük ↔ haftalık ya da hesap günü) değişti: önceki düzende geçen günler yeniden cezalandırılmasın
+    const periodChanged = (data.periodType && data.periodType !== cur.periodType) || (data.weekDay !== undefined && (data.periodType ?? cur.periodType) === "WEEKLY" && data.weekDay !== cur.weekDay);
+    const lastSettledDay = periodChanged ? settledAfterSwitch({ ...cur, ...data }) : undefined;
+    await db.group.update({ where: { id: groupId }, data: { ...data, teamsEnabled: enabled, ...(badgesSince !== undefined ? { badgesSince } : {}), ...(lastSettledDay ? { lastSettledDay } : {}) } });
     if (enabled || teams.length) await saveTeams(groupId, teams);
     // Sohbeti ve gün kartlarını açık olanlar yeni kuralları (eser adları vb.) hemen görsün
     await publish(groupId, { type: "refresh", reason: "settings" });
     refresh();
     return "Ayarlar kaydedildi";
   });
+}
+
+/**
+ * Dönem değişince ceza hesabının kaldığı yer: günlüğe geçişte son kapanan gün; haftalığa geçişte, hafta
+ * bir günden uzun süredir sürüyorsa bu hafta (geçiş haftası cezasız), yoksa geçen hafta.
+ */
+function settledAfterSwitch(g: Parameters<typeof currentPeriod>[1]) {
+  const now = new Date();
+  if (g.periodType !== "WEEKLY") return lastClosedPeriod(now, g).dayKey;
+  const p = currentPeriod(now, g);
+  return now.getTime() - p.start.getTime() > 86_400_000 ? p.dayKey : lastClosedPeriod(now, g).dayKey;
 }
 
 export async function deleteGroup(_: Prev, fd: FormData) {
@@ -247,6 +264,18 @@ export async function deleteGroupState(fd: FormData) {
 
 // ---------- Okuma ----------
 
+/** Haftalık kartın eser eser girişi: {"eserId": miktar} */
+function parseBookPages(v: FormDataEntryValue | null): Record<string, number> | undefined {
+  if (typeof v !== "string" || !v) return undefined;
+  try {
+    const o = JSON.parse(v);
+    if (!o || typeof o !== "object" || Array.isArray(o)) return undefined;
+    return Object.fromEntries(Object.entries(o).filter(([, n]) => typeof n === "number").slice(0, 20)) as Record<string, number>;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function reportReading(_: Prev, fd: FormData) {
   return run(async () => {
     const user = await actionUser();
@@ -259,16 +288,18 @@ export async function reportReading(_: Prev, fd: FormData) {
       pages: Number(fd.get("pages")),
       bookId: str(fd, "bookId") || undefined,
       bookChoice: ["read", "min", "none"].includes(bookChoice) ? bookChoice : undefined,
+      bookPages: parseBookPages(fd.get("bookPages")),
       toggle: str(fd, "toggle") === "1",
       // Çevrimdışı kuyruktan gelen işlem
       ...(str(fd, "at") && str(fd, "dayKey") ? { at: new Date(str(fd, "at")), dayKey: str(fd, "dayKey") } : {}),
     });
     await publish(groupId, { type: "refresh", reason: "day" });
     refresh();
-    if (!log) return "Bildirim geri alındı · beklemede. Gün sonuna kadar bildirmezsen okumadı sayılırsın.";
+    if (!log) return rules.weekly ? "Haftalık bildirim geri alındı · beklemede." : "Bildirim geri alındı · beklemede. Gün sonuna kadar bildirmezsen okumadı sayılırsın.";
     const f = (n: number) => formatAmount(n, log.unit, true);
     if (log.kefaret > 0) return `Kefaret okuması bildirildi: ${f(log.pages)}. Gün kapanınca indirimin bu güne düşen payı borcundan düşülür.`;
     if (log.pages >= rules.targetPages) return `Harika! ${f(log.pages)} bildirildi`;
+    if (rules.weekly) return `Bu hafta ${f(log.pages)} girildi. Haftalık hedef ${f(rules.targetPages)} — hesap gününe kadar güncelleyebilirsin.`;
     return `${f(log.pages)} bildirildi. Hedef ${f(rules.targetPages)} — son saate kadar güncelleyebilirsin.`;
   });
 }

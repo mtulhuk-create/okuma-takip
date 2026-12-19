@@ -75,7 +75,7 @@ export default function GroupInfoScreen() {
         </Card>
       ))}
 
-      {myRules && <GroupRules rules={myRules} startMinute={group.startMinute} deadlineMinute={group.deadlineMinute} chatPolicy={group.chatPolicy} title={myRules.teamName ? `${myRules.teamName} ekibinin kuralları` : undefined} />}
+      {myRules && <GroupRules rules={myRules} startMinute={group.startMinute} deadlineMinute={group.deadlineMinute} periodType={group.periodType} weekDay={group.weekDay} chatPolicy={group.chatPolicy} title={myRules.teamName ? `${myRules.teamName} ekibinin kuralları` : undefined} />}
 
       {teamsActive(group) && (
         <Card>
