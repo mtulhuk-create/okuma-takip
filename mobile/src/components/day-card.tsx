@@ -224,8 +224,12 @@ function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boole
   const [vals, setVals] = useState<Record<string, number>>(() => Object.fromEntries(me.books.map((b) => [b.id, b.pages ?? 0])));
   const step = weekStep(me.unit);
   const total = me.books.reduce((s, b) => s + toPages(vals[b.id] ?? 0, b.bab), 0);
+  // Her eser kendi sınırıyla: bir eserin fazlası diğerinin yerine sayılmaz (sayılan = eserler hedefleriyle sınırlı)
+  const counted = me.books.reduce((s, b) => s + toPages(Math.min(vals[b.id] ?? 0, b.target), b.bab), 0);
+  const allTarget = me.books.every((b) => (vals[b.id] ?? 0) >= b.target);
+  const allMin = me.books.every((b) => (vals[b.id] ?? 0) >= b.min);
   const dirty = me.pages == null || me.books.some((b) => (vals[b.id] ?? 0) !== (b.pages ?? 0));
-  const pct = me.target ? Math.min(100, Math.round((total / me.target) * 100)) : 0;
+  const pct = me.target ? Math.min(100, Math.round((counted / me.target) * 100)) : 0;
   const set = (id: string, v: number) => setVals((o) => ({ ...o, [id]: Math.max(0, Math.round(v)) }));
   const small = { fontFamily: fonts.regular, fontSize: 10.5, color: c.mutedForeground } as const;
   const strong = { fontFamily: fonts.bold, color: c.foreground } as const;
@@ -253,6 +257,13 @@ function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boole
               <Text style={{ fontFamily: fonts.regular, fontSize: 10, color: c.mutedForeground }}>
                 Hedef {formatBookAmount(b.target, me.unit, b.bab)} · alt sınır {formatBookAmount(b.min, me.unit, b.bab)}
               </Text>
+              {v >= b.target ? (
+                <Text style={{ fontFamily: fonts.bold, fontSize: 10, color: STATE.read }}>hedef ✓</Text>
+              ) : v >= b.min ? (
+                <Text style={{ fontFamily: fonts.bold, fontSize: 10, color: STATE.min }}>alt sınır ✓ · hedefe {formatBookAmount(b.target - v, me.unit, b.bab)}</Text>
+              ) : (
+                <Text style={{ fontFamily: fonts.bold, fontSize: 10, color: STATE.none }}>alt sınıra {formatBookAmount(b.min - v, me.unit, b.bab)}</Text>
+              )}
             </View>
             <Pressable accessibilityLabel={`${b.title}: ${step} azalt`} disabled={disabled || v <= 0} onPress={() => set(b.id, v - step)} style={({ pressed }) => [stepBtn(false), { opacity: v <= 0 ? 0.4 : 1 }, pressFx(pressed)]}>
               <Text style={{ fontFamily: fonts.bold, fontSize: 17, color: c.foreground }}>−</Text>
@@ -273,10 +284,10 @@ function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boole
       })}
       <Row gap={8}>
         <View style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: c.muted, overflow: "hidden" }}>
-          <View style={{ width: `${pct}%`, height: "100%", backgroundColor: total >= me.target ? STATE.read : total >= me.min ? STATE.min : c.primary }} />
+          <View style={{ width: `${pct}%`, height: "100%", backgroundColor: allTarget ? STATE.read : allMin ? STATE.min : c.primary }} />
         </View>
         <Text style={small}>
-          <Text style={strong}>{formatAmount(total, me.unit)}</Text> / {formatAmount(me.target, me.unit)}
+          <Text style={strong}>{formatAmount(allTarget ? total : counted, me.unit)}</Text> / {formatAmount(me.target, me.unit)}
         </Text>
         <Pressable
           accessibilityLabel="Haftalık okumayı kaydet"
@@ -288,6 +299,11 @@ function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boole
           <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: "#fff" }}>Kaydet</Text>
         </Pressable>
       </Row>
+      {me.books.length > 1 && (
+        <Text style={{ fontFamily: fonts.regular, fontSize: 10, color: c.mutedForeground }}>
+          {allTarget ? "Tüm eserler hedefinde ✓" : allMin ? "Tüm eserler alt sınırda: alt sınır sayılır" : "Her eser kendi alt sınırına ulaşmalı"} · bir eserin fazlası diğerinin yerine sayılmaz
+        </Text>
+      )}
     </View>
   );
 }

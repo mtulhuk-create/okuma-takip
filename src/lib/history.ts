@@ -1,7 +1,7 @@
 import "server-only";
 import { getDb } from "./db";
 import { withShownName } from "./names";
-import { teamTiers, categoryOf } from "./rules";
+import { teamTiers, categoryOf, scorePages } from "./rules";
 import { MIN, DAY, alignKey, currentPeriod, dayKeyFromUtcMidnight, isWeekly, periodDays, periodFor, shiftDayKey, shiftPeriodKey } from "./schedule";
 
 export type HistoryRange = "7d" | "1m" | "3m" | "1y" | "all";
@@ -56,7 +56,7 @@ export async function memberStreaks(g: G, members: { userId: string; joinedAt: D
   const startKey = shiftPeriodKey(endKey, -((isWeekly(g) ? 52 : STREAK_DAYS) - 1), g);
   const logs = await getDb().readingLog.findMany({
     where: { groupId: g.id, dayKey: { gte: startKey } },
-    select: { userId: true, dayKey: true, pages: true, requiredPages: true, minPages: true, kefaret: true, unit: true },
+    select: { userId: true, dayKey: true, pages: true, requiredPages: true, minPages: true, kefaret: true, unit: true, books: true },
   });
   const data = new Map<string, { n: number; full: number; w?: boolean }>();
   for (const m of members) {
@@ -108,7 +108,7 @@ function combine(rows: HistoryRow[]): HistoryRow {
 }
 
 type G = { id: string; startMinute: number; deadlineMinute: number; tzOffset: number; reminderHours: number; createdAt: Date; periodType?: string | null; weekDay?: number | null };
-type Log = { userId: string; dayKey: string; pages: number; requiredPages: number; minPages: number; kefaret?: number; unit?: "PAGES" | "MINUTES" };
+type Log = { userId: string; dayKey: string; pages: number; requiredPages: number; minPages: number; kefaret?: number; unit?: "PAGES" | "MINUTES"; books?: unknown };
 
 function row(g: G, joinedAt: Date, startKey: string, endKey: string, logs: Map<string, Log>, now: Date): HistoryRow {
   let cells = "";
@@ -119,7 +119,7 @@ function row(g: G, joinedAt: Date, startKey: string, endKey: string, logs: Map<s
     const log = logs.get(k);
     let c = "-";
     if (log) {
-      c = categoryOf(log.pages, { targetPages: log.requiredPages, minPages: log.minPages })[0];
+      c = categoryOf(scorePages(log), { targetPages: log.requiredPages, minPages: log.minPages })[0];
       // k: kefaret okuması (hedefin üstüne ek sayfa)
       if (c === "r" && log.kefaret) c = "k";
       if (log.unit === "MINUTES") stats.minutes! += log.pages;

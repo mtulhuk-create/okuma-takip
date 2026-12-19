@@ -5,6 +5,7 @@
 import type { Badge, BadgeKind, Group } from "@prisma/client";
 import { getDb } from "./db";
 import { notifyUsers } from "./notify";
+import { scorePages } from "./rules";
 import { publish } from "./realtime";
 import { isWeekly, periodFor, shiftPeriodKey } from "./schedule";
 
@@ -61,10 +62,10 @@ export async function processBadges(g: Group, upTo: string) {
   const members = await db.groupMember.findMany({ where: { groupId: g.id, status: "ACTIVE" }, include: { user: { select: { id: true, name: true } } } });
   if (!members.length) return 0;
   const [logs, badges] = await Promise.all([
-    db.readingLog.findMany({ where: { groupId: g.id, dayKey: { gte: first, lte: upTo } }, select: { userId: true, dayKey: true, pages: true, requiredPages: true } }),
+    db.readingLog.findMany({ where: { groupId: g.id, dayKey: { gte: first, lte: upTo } }, select: { userId: true, dayKey: true, pages: true, requiredPages: true, minPages: true, books: true } }),
     db.badge.findMany({ where: { groupId: g.id }, orderBy: { createdAt: "desc" } }),
   ]);
-  const full = new Set(logs.filter((l) => l.pages > 0 && l.pages >= l.requiredPages).map((l) => `${l.userId}:${l.dayKey}`));
+  const full = new Set(logs.filter((l) => l.pages > 0 && scorePages(l) >= l.requiredPages).map((l) => `${l.userId}:${l.dayKey}`));
   const firstStart = periodFor(first, g).start;
   let changed = 0;
 

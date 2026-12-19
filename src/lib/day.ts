@@ -2,7 +2,7 @@ import "server-only";
 import type { Group, Team } from "@prisma/client";
 import { linkedGroupNames } from "./book-links";
 import { getDb } from "./db";
-import { BAB_PER_PAGE, categoryOf, isBabBook, kefaretStep, parseBookLogs, penaltyFor, rulesFor, splitKefaret, teamTiers, toPages, type BookLog, type ReadUnit, type Tier } from "./rules";
+import { BAB_PER_PAGE, scorePages, categoryOf, isBabBook, kefaretStep, parseBookLogs, penaltyFor, rulesFor, splitKefaret, teamTiers, toPages, type BookLog, type ReadUnit, type Tier } from "./rules";
 import { activeBadges, type BadgeTag } from "./badges";
 import { memberStreaks, streakTag } from "./history";
 import { daysLeftInWeek, isWeekly, periodFor } from "./schedule";
@@ -133,7 +133,9 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
         };
       }
       // Günün hasılatı: bildirmeyen herkes "okumadı" sayılır (en kötü durum); okudukça düşer
-      if (eligible) projected += penaltyFor({ ...r, targetPages: target, minPages: min }, log?.pages ?? 0);
+      // Eser eser sınır: bir eserin fazlası diğerinin eksiğini kapatmaz
+      const score = log ? scorePages(log) : 0;
+      if (eligible) projected += penaltyFor({ ...r, targetPages: target, minPages: min }, score);
       if (!eligible && !log) continue;
       const tier = m.teamId ? tiers.get(m.teamId) : undefined;
       const streak = streakTag(streaks?.get(m.userId));
@@ -142,7 +144,7 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
       const unit = log?.unit ?? r.readUnit;
       const person = { id: m.user.id, name: m.user.name, imageUrl: m.user.imageUrl, initial: m.user.initial, pages: log?.pages ?? null, required: target, ...(unit === "MINUTES" ? { unit } : {}), ...(log?.kefaret ? { kefaret: log.kefaret } : {}), ...(tier ? { tier } : {}), ...(streak ? { streak } : {}), ...(badge ? { badge } : {}) };
       if (!log) (open ? card.pending : card.none).push(person);
-      else card[categoryOf(log.pages, { targetPages: target, minPages: min })].push(person);
+      else card[categoryOf(score, { targetPages: target, minPages: min })].push(person);
     }
     // Ceza hesabı yapılmış günlerde (lastSettledDay) yazılan cezalar esas alınır
     card.penaltyFinal = !open && (written.has(dayKey) || (!!group.lastSettledDay && group.lastSettledDay >= dayKey));

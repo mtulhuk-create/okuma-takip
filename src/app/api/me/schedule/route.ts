@@ -1,7 +1,7 @@
 // Mobil uygulamanın (APK) cihazda yerel bildirim planlaması için kullandığı uç nokta.
 import { auth } from "@clerk/nextjs/server";
 import { getDb } from "@/lib/db";
-import { formatAmount, logPages, parseBookLogs, rulesFor } from "@/lib/rules";
+import { formatAmount, logPages, parseBookLogs, rulesFor, scorePages } from "@/lib/rules";
 import { DAY, DAY_NAMES, MIN, currentPeriod, daysLeftInWeek, isWeekly, minuteToTime, periodFor, shiftPeriodKey, type Period } from "@/lib/schedule";
 import { signQuickToken } from "@/lib/token";
 
@@ -28,7 +28,7 @@ export async function GET(req: Request) {
     });
     // Haftalıkta kısmi bildirim "bildirdi" sayılmaz: hatırlatmalar hedef okunana kadar sürer
     const r = rulesFor(g, m);
-    const reported = new Set(logs.filter((l) => !isWeekly(g) || l.kefaret > 0 || l.pages >= l.requiredPages).map((l) => l.dayKey));
+    const reported = new Set(logs.filter((l) => !isWeekly(g) || l.kefaret > 0 || scorePages(l) >= l.requiredPages).map((l) => l.dayKey));
     const periods = [];
     for (let i = 0; i < count; i++) {
       const p = periodFor(shiftPeriodKey(cur.dayKey, i, g), g);
@@ -54,7 +54,7 @@ export async function GET(req: Request) {
       reminderHours: g.reminderHours,
       // Haftalık grup: her gün günlük hedef hatırlatması (hesap gününe kalan gün ve haftanın toplamıyla)
       ...(isWeekly(g)
-        ? { weekly: { weekDay: g.weekDay, deadline: periodFor(cur.dayKey, g).deadline.toISOString(), daily: r.daily.target, pagesSoFar: weekLog ? logPages(parseBookLogs(weekLog.books)) || weekLog.pages : 0, reminders: weeklyReminders(g, r, cur, weekLog ? logPages(parseBookLogs(weekLog.books)) || weekLog.pages : 0, now) } }
+        ? { weekly: { weekDay: g.weekDay, deadline: periodFor(cur.dayKey, g).deadline.toISOString(), daily: r.daily.target, pagesSoFar: weekLog ? logPages(parseBookLogs(weekLog.books)) || weekLog.pages : 0, reminders: weeklyReminders(g, r, cur, weekLog ? logPages(parseBookLogs(weekLog.books)) || weekLog.pages : 0, now, !!weekLog && scorePages(weekLog) >= weekLog.requiredPages) } }
         : {}),
       eligibleFrom: m.joinedAt.toISOString(),
       periods,
@@ -70,8 +70,9 @@ type WeeklyGroup = Parameters<typeof periodFor>[1] & { id: string; name: string;
  * "Bugünkü günlük hedefin 10 sf · hesap gününe 3 gün kaldı · haftalık toplam 70 sf (şu ana kadar 20 sf)".
  * Hedef okunduysa hatırlatma yok.
  */
-function weeklyReminders(g: WeeklyGroup, r: ReturnType<typeof rulesFor>, p: Period, soFar: number, now: Date) {
-  if (soFar >= r.targetPages) return [];
+function weeklyReminders(g: WeeklyGroup, r: ReturnType<typeof rulesFor>, p: Period, soFar: number, now: Date, done: boolean) {
+  // Her eser kendi hedefinde değilse hatırlatma sürer (bir eserin fazlası diğerini kapatmaz)
+  if (done) return [];
   const hours = g.reminderHours > 0 ? g.reminderHours : 2;
   const out: { id: string; at: string; title: string; body: string }[] = [];
   const f = (n: number) => formatAmount(n, r.readUnit);

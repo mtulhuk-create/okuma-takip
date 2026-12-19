@@ -218,8 +218,12 @@ function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boole
   const [vals, setVals] = useState<Record<string, number>>(() => Object.fromEntries(me.books.map((b) => [b.id, b.pages ?? 0])));
   const step = weekStep(me.unit);
   const total = me.books.reduce((s, b) => s + toPages(vals[b.id] ?? 0, b.bab), 0);
+  // Her eser kendi sınırıyla: bir eserin fazlası diğerinin yerine sayılmaz (sayılan = eserler hedefleriyle sınırlı)
+  const counted = me.books.reduce((s, b) => s + toPages(Math.min(vals[b.id] ?? 0, b.target), b.bab), 0);
+  const allTarget = me.books.every((b) => (vals[b.id] ?? 0) >= b.target);
+  const allMin = me.books.every((b) => (vals[b.id] ?? 0) >= b.min);
   const dirty = me.pages == null || me.books.some((b) => (vals[b.id] ?? 0) !== (b.pages ?? 0));
-  const pct = me.target ? Math.min(100, Math.round((total / me.target) * 100)) : 0;
+  const pct = me.target ? Math.min(100, Math.round((counted / me.target) * 100)) : 0;
   const set = (id: string, v: number) => setVals((o) => ({ ...o, [id]: Math.max(0, Math.round(v)) }));
   return (
     <div className="space-y-1.5 rounded-lg border border-border p-2">
@@ -235,7 +239,14 @@ function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boole
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[12.5px] font-semibold leading-snug">{b.title}</p>
                 <p className="text-[10px] leading-tight text-muted-foreground">
-                  Hedef {formatBookAmount(b.target, me.unit, b.bab)} · alt sınır {formatBookAmount(b.min, me.unit, b.bab)}
+                  Hedef {formatBookAmount(b.target, me.unit, b.bab)} · alt sınır {formatBookAmount(b.min, me.unit, b.bab)} ·{" "}
+                  {v >= b.target ? (
+                    <b className="text-emerald-600 dark:text-emerald-400">hedef ✓</b>
+                  ) : v >= b.min ? (
+                    <b className="text-amber-600 dark:text-amber-400">alt sınır ✓ · hedefe {formatBookAmount(b.target - v, me.unit, b.bab)}</b>
+                  ) : (
+                    <b className="text-rose-600 dark:text-rose-400">alt sınıra {formatBookAmount(b.min - v, me.unit, b.bab)}</b>
+                  )}
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-1">
@@ -261,10 +272,10 @@ function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boole
       </ul>
       <div className="flex items-center gap-2">
         <span className="flex h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
-          <span className={`block h-full ${total >= me.target ? "bg-emerald-500" : total >= me.min ? "bg-amber-500" : "bg-primary"}`} style={{ width: `${pct}%` }} />
+          <span className={`block h-full ${allTarget ? "bg-emerald-500" : allMin ? "bg-amber-500" : "bg-primary"}`} style={{ width: `${pct}%` }} />
         </span>
-        <span className="shrink-0 text-[10.5px] tabular-nums text-muted-foreground">
-          <b className="text-foreground">{formatAmount(total, me.unit)}</b> / {formatAmount(me.target, me.unit)}
+        <span className="shrink-0 text-[10.5px] tabular-nums text-muted-foreground" title="Sayılan: her eser en fazla kendi hedefi kadar">
+          <b className="text-foreground">{formatAmount(allTarget ? total : counted, me.unit)}</b> / {formatAmount(me.target, me.unit)}
         </span>
         <button
           type="button"
@@ -276,6 +287,11 @@ function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boole
           Kaydet
         </button>
       </div>
+      {me.books.length > 1 && (
+        <p className="text-[10px] leading-tight text-muted-foreground">
+          {allTarget ? "Tüm eserler hedefinde ✓" : allMin ? "Tüm eserler alt sınırda: alt sınır sayılır" : "Her eser kendi alt sınırına ulaşmalı"} · bir eserin fazlası diğerinin yerine sayılmaz
+        </p>
+      )}
     </div>
   );
 }

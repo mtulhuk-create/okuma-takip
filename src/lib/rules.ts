@@ -226,3 +226,19 @@ export const logPages = (books: { pages: number | null; bab?: boolean }[]) => bo
 export function parseBookLogs(v: unknown): BookLog[] {
   return Array.isArray(v) ? (v as BookLog[]).filter((b) => b && typeof b.id === "string") : [];
 }
+
+/**
+ * Kategori ve cezada esas alınan sayfa: her eser kendi sınırıyla değerlendirilir, bir eserin fazlası diğerinin
+ * eksiğini kapatmaz. Tüm eserler hedefinde → toplam; tüm eserler en az alt sınırında → eserler hedefleriyle
+ * sınırlanarak toplanır (alt sınır kategorisi); bir eser bile alt sınırın altındaysa alt sınırın altında kalır.
+ * Tek eserli ve eser kaydı olmayan (eski) bildirimlerde toplam sayfa.
+ */
+export function scorePages(l: { pages: number; requiredPages: number; minPages: number; books?: unknown }) {
+  const books = parseBookLogs(l.books).filter((b) => typeof b.target === "number");
+  if (books.length < 2) return l.pages;
+  const p = (b: BookLog) => b.pages ?? 0;
+  if (books.every((b) => p(b) >= b.target)) return l.pages;
+  const capped = books.reduce((s, b) => s + toPages(Math.min(p(b), b.target), b.bab), 0);
+  if (books.every((b) => p(b) >= (b.min ?? 0))) return Math.max(Math.min(l.minPages, l.requiredPages - 1), Math.min(capped, l.requiredPages - 1));
+  return Math.max(0, Math.min(capped, l.minPages - 1));
+}
