@@ -1,5 +1,6 @@
 // Okuma günü hatırlatmaları cihazda planlanır; böylece internet ya da push servisi olmadan da tam zamanında gelir.
 // Telefona yalnızca üç tür bildirim gelir: sabit gün/kaza kartı, okuma hatırlatmaları ve grup mesajları.
+import { DAY_NAMES } from "./format";
 import * as Notifications from "expo-notifications";
 import { EZAN_PREFIX } from "./ezan";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -177,8 +178,12 @@ function dayCardPayload(g: Schedule["groups"][number], p: Schedule["groups"][num
   const me = card?.me ?? null;
   const target = base?.target ?? g.dailyPages;
   const min = base?.min ?? g.minPages ?? 0;
-  // Gelecek günde kefaret yalnızca plan bitmeyecekse sürer
-  const plan = today ? (me?.plan ?? null) : base?.plan && base.plan.doneDays + (base.kefaret ? 1 : 0) < base.plan.days ? base.plan : null;
+  // Haftalık grupta hesap gününden önce kart bugünün okumasıdır: günlük hedef / alt sınır ve bugünkü işaret;
+  // hesap günü haftanın tamamı (butonlar haftayı tamamlar)
+  const week = today ? (card?.weekly ?? null) : null;
+  const dayMode = !!week && week.daysLeft > 0;
+  // Gelecek günde kefaret yalnızca plan bitmeyecekse sürer (haftalık gün görünümünde kefaret haftalık karttan)
+  const plan = dayMode ? null : today ? (me?.plan ?? null) : base?.plan && base.plan.doneDays + (base.kefaret ? 1 : 0) < base.plan.days ? base.plan : null;
   const total = card ? card.read.length + card.min.length + card.none.length + card.pending.length : 0;
   // Üstteki bölümlü çubuk: kefaret, okudu, alt sınır, okumadı, bekleyen (gelecek günde herkes bekliyor)
   const kefCount = card ? card.read.filter((x) => x.kefaret).length : 0;
@@ -188,7 +193,9 @@ function dayCardPayload(g: Schedule["groups"][number], p: Schedule["groups"][num
     : { kef: 0, read: 0, min: 0, none: 0, pending: all };
   // Eser kimliği bilinmiyorsa (uygulama verisi yok) boş kimlik: butonlar tüm eserler için gönderilir
   const list = base?.books?.length
-    ? base.books.map((b) => ({ ...b, pages: today ? b.pages : null }))
+    ? dayMode
+      ? base.books.map((b) => ({ ...b, target: Math.round(b.target / 7), min: Math.round(b.min / 7), pages: week!.todayBooks?.[b.id] ?? null }))
+      : base.books.map((b) => ({ ...b, pages: today ? b.pages : null }))
     : [{ id: "", title: g.books?.length === 1 ? g.books[0] : "Günlük okuma", target, min, pages: null }];
   // Okuma hesabı: saat hesabında hedef ve sayfalar dakikadır
   const unit = base?.unit ?? g.unit ?? "PAGES";
@@ -209,7 +216,13 @@ function dayCardPayload(g: Schedule["groups"][number], p: Schedule["groups"][num
     token: p.token,
     apiUrl: API_URL,
     title: entry?.name ?? g.name,
-    subtitle: g.weekly ? `Haftalık · ${dayText(p.dayKey)} ${hhmm(new Date(p.deadline))} hesap` : `${dayText(p.dayKey)} · son bildirim ${hhmm(new Date(p.deadline))}`,
+    subtitle: dayMode
+      ? `Bugün · ${DAY_NAMES[week!.weekDay]} hesabına ${week!.daysLeft} gün`
+      : week
+        ? `Haftalık hesap bugün · son ${hhmm(new Date(p.deadline))}`
+        : g.weekly
+          ? `Haftalık · ${dayText(p.dayKey)} ${hhmm(new Date(p.deadline))} hesap`
+          : `${dayText(p.dayKey)} · son bildirim ${hhmm(new Date(p.deadline))}`,
     deadline: new Date(p.deadline).getTime(),
     done: card ? card.read.length + card.min.length : 0,
     total,
@@ -229,8 +242,9 @@ function dayCardPayload(g: Schedule["groups"][number], p: Schedule["groups"][num
     plan: !!plan,
     kefaretOn: !!me?.kefaret,
     unit,
-    fineMin: base?.fine?.min ?? 0,
-    fineNone: base?.fine?.none ?? 0,
+    // Gün görünümünde ceza yazılmaz (ceza haftanın sonunda)
+    fineMin: dayMode ? 0 : (base?.fine?.min ?? 0),
+    fineNone: dayMode ? 0 : (base?.fine?.none ?? 0),
     kefaretLine: plan ? `Kefaret ${plan.doneDays}${today && me?.kefaret ? "+1" : !today && base?.kefaret ? "+1" : ""}/${plan.days} gün · ${plan.earned}/${plan.discountTotal} TL silindi` : null,
   };
 }

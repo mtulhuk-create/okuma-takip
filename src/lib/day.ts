@@ -2,7 +2,7 @@ import "server-only";
 import type { Group, Team } from "@prisma/client";
 import { linkedGroupNames } from "./book-links";
 import { getDb } from "./db";
-import { BAB_PER_PAGE, parseDayMarks, scorePages, categoryOf, isBabBook, kefaretStep, parseBookLogs, penaltyFor, rulesFor, splitKefaret, teamTiers, toPages, type BookLog, type ReadUnit, type Tier } from "./rules";
+import { BAB_PER_PAGE, parseDayMarks, scorePages, todayBookPages, categoryOf, isBabBook, kefaretStep, parseBookLogs, penaltyFor, rulesFor, splitKefaret, teamTiers, toPages, type BookLog, type ReadUnit, type Tier } from "./rules";
 import { activeBadges, type BadgeTag } from "./badges";
 import { memberStreaks, streakTag } from "./history";
 import { DAY, MIN, dayKeyFromUtcMidnight, daysLeftInWeek, isWeekly, periodFor } from "./schedule";
@@ -60,7 +60,9 @@ export type DayCard = {
    * Haftalık kart: hesap günü (0 = Pazar), hesaba kalan gün, kişinin günlük hedefi / alt sınırı.
    * Kartta hedefler haftalıktır (günlük × 7); okunan sayfa hafta boyunca eser eser girilir.
    */
-  weekly?: { weekDay: number; daysLeft: number; daily: number; dailyMin: number; today?: "all" | "min" | "none" | null };
+  weekly?: { weekDay: number; daysLeft: number; daily: number; dailyMin: number; today?: "all" | "min" | "none" | null;
+    /** Hesap gününden önce: bugün eser başına işaretlenen (eklenen) miktar; işaretlenmeyen eser null (sabit kart için) */
+    todayBooks?: Record<string, number | null> };
 };
 
 type Member = { userId: string; teamId: string | null; joinedAt: Date; user: { id: string; name: string; imageUrl: string | null; initial?: string } };
@@ -101,7 +103,15 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
       if (m.userId === meId && isWeekly(group)) {
         // Bugün butonla ne işaretlendi (Okudum / Alt sınır / Okumadım o günün okumasıdır)
         const today = dayKeyFromUtcMidnight(Math.floor((now.getTime() + group.tzOffset * MIN) / DAY) * DAY);
-        card.weekly = { weekDay: group.weekDay, daysLeft: daysLeftInWeek(now, p, group.tzOffset), daily: r.daily.target, dailyMin: r.daily.min, today: parseDayMarks(log?.dayMarks)[today]?.c ?? null };
+        const mark = parseDayMarks(log?.dayMarks)[today];
+        card.weekly = {
+          weekDay: group.weekDay,
+          daysLeft: daysLeftInWeek(now, p, group.tzOffset),
+          daily: r.daily.target,
+          dailyMin: r.daily.min,
+          today: mark && mark.c !== "mix" ? mark.c : null,
+          todayBooks: Object.fromEntries(todayBookPages(r.books, mark).map((b) => [b.id, b.pages])),
+        };
       }
       if (m.userId === meId) {
         const logged = new Map(parseBookLogs(log?.books).map((b) => [b.id, b]));

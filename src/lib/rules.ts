@@ -255,11 +255,26 @@ export function scorePages(l: { pages: number; requiredPages: number; minPages: 
   return Math.max(0, Math.min(capped, l.minPages - 1));
 }
 
-/** Haftalık kaydın gün işaretleri: {"YYYY-MM-DD": {c, add: {eserId: miktar}}} */
-export type DayMark = { c: "all" | "min" | "none"; add: Record<string, number> };
+/**
+ * Haftalık kaydın gün işaretleri: {"YYYY-MM-DD": {c, add, bc}}. add: o gün esere eklenen miktar,
+ * bc: eser başına seçim; c: tüm eserler aynıysa o seçim, değilse "mix".
+ */
+export type DayChoice = "all" | "min" | "none";
+export type DayMark = { c: DayChoice | "mix"; add: Record<string, number>; bc: Record<string, DayChoice> };
 export function parseDayMarks(v: unknown): Record<string, DayMark> {
   if (!v || typeof v !== "object" || Array.isArray(v)) return {};
   const out: Record<string, DayMark> = {};
-  for (const [k, m] of Object.entries(v as Record<string, DayMark>)) if (m && typeof m === "object" && ["all", "min", "none"].includes(m.c)) out[k] = { c: m.c, add: m.add && typeof m.add === "object" ? m.add : {} };
+  for (const [k, m] of Object.entries(v as Record<string, Partial<DayMark>>)) {
+    if (!m || typeof m !== "object" || !["all", "min", "none", "mix"].includes(m.c as string)) continue;
+    const add = m.add && typeof m.add === "object" ? m.add : {};
+    // Eski kayıt (bc yok): tüm eserler aynı seçim
+    const bc = m.bc && typeof m.bc === "object" ? m.bc : m.c !== "mix" ? Object.fromEntries(Object.keys(add).map((id) => [id, m.c as DayChoice])) : {};
+    out[k] = { c: m.c as DayMark["c"], add, bc };
+  }
   return out;
+}
+
+/** Haftalık kartta (hesap gününden önce) bugünün eser başına işareti: işaretli eserde o gün eklenen miktar, değilse null */
+export function todayBookPages(books: { id: string }[], mark: DayMark | undefined) {
+  return books.map((b) => ({ id: b.id, pages: mark?.bc[b.id] ? (mark.add[b.id] ?? 0) : null }));
 }
