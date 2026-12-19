@@ -6,8 +6,8 @@ import { authorBadge } from "./author-badge";
 import { fcmEnabled, pushData } from "./fcm";
 import { shownName } from "./names";
 import { notifyUsers } from "./notify";
-import { ALL_BOOKS_ID, BAB_PER_PAGE, MINUTE_STEP, formatAmount, isBabBook, kefaretStep, logPages, parseBookLogs, penaltyFor, rulesFor, splitKefaret, toPages, type BookLog, type ReadUnit } from "./rules";
-import { openPeriod, periodFor } from "./schedule";
+import { ALL_BOOKS_ID, BAB_PER_PAGE, MINUTE_STEP, formatAmount, isBabBook, kefaretStep, logPages, parseBookLogs, penaltyFor, rulesFor, parseDayMarks, scorePages, splitKefaret, toPages, WEEK_DAYS, type BookLog, type ReadUnit } from "./rules";
+import { DAY, MIN, dayKeyFromUtcMidnight, openPeriod, periodFor } from "./schedule";
 
 /** all/min/none: tüm eserler için · pages: toplam sayfa (eserlere sırayla dağıtılır) · book: tek eser */
 export type ReportChoice = "all" | "min" | "none" | "pages" | "kefaret";
@@ -29,13 +29,14 @@ export type ReportInput = {
  * Bir işaretlemenin kısa anlatımı (bildirimlerde): okudu / alt sınırı okudu / okumadı + sayfa.
  * Grupta gün kartı ayrıntısı kapalıysa yalnızca "bildirimini yaptı" denir.
  */
-export function markLabel(log: { pages: number; requiredPages: number; minPages: number; kefaret: number; unit?: ReadUnit | null }, details: boolean) {
+export function markLabel(log: { pages: number; requiredPages: number; minPages: number; kefaret: number; unit?: ReadUnit | null; books?: unknown }, details: boolean) {
   if (!details) return "📖 Bildirimini yaptı";
   const f = formatAmount(log.pages, log.unit);
+  const score = scorePages(log);
   if (log.kefaret > 0) return `📗 Kefaret okuması yaptı · ${f}`;
-  if (log.pages >= log.requiredPages && log.pages > 0) return `✅ Okudu · ${f}`;
+  if (score >= log.requiredPages && log.pages > 0) return `✅ Okudu · ${f}`;
   if (log.pages === 0) return "❌ Okumadı";
-  return log.pages >= log.minPages ? `☑️ Alt sınırı okudu · ${f}` : `📖 ${f} okudu`;
+  return score >= log.minPages ? `☑️ Alt sınırı okudu · ${f}` : `📖 ${f} okudu`;
 }
 
 type MarkLog = Parameters<typeof markLabel>[0] & { id: string; updatedAt: Date; books: unknown };
@@ -91,7 +92,7 @@ export const MARK_NOTIFY_DELAY_MS = 25_000;
 /** Üyelere bildirilecek nihai durum mu: tüm eserler bildirildi ve hedef / alt sınır okundu ya da kefaret */
 export function isFinalMark(l: { pages: number; minPages: number; kefaret: number; books: unknown }) {
   if (parseBookLogs(l.books).some((b) => b.pages == null)) return false;
-  return l.kefaret > 0 || (l.pages > 0 && l.pages >= l.minPages);
+  return l.kefaret > 0 || (l.pages > 0 && scorePages({ ...l, requiredPages: Infinity }) >= l.minPages);
 }
 
 /**
@@ -147,6 +148,48 @@ export async function submitReading(userId: string, groupId: string, input: Repo
   let books: BookLog[] = rules.books.map((b) => ({ id: b.id, title: b.title, target: b.targetPages, min: b.minPages, pages: prev.get(b.id) ?? null, ...(isBabBook(b.title, rules.readUnit) ? { bab: true } : {}) }));
 
   const before = books.map((b) => b.pages);
+  // Haftalık grupta hesap gününden önce Okudum / Alt sınır / Okumadım o günün okumasıdır: eserlere günlük hedef
+  // (alt sınır) eklenir; aynı gün tekrar basılırsa geri alınır, başka butona basılırsa o günün eklemesi değişir.
+  // Hesap günü basılırsa haftanın tamamı dolar (eksik kalan fark eklenir; geri alınca yalnızca o fark çıkar).
+  // Okumadım hiçbir zaman haftanın girilmiş sayfalarını silmez: "bugün okumadım" olarak işaretlenir.
+  const at = input.at ?? now;
+  const localDay = dayKeyFromUtcMidnight(Math.floor((at.getTime() + member.group.tzOffset * MIN) / DAY) * DAY);
+  if (rules.weekly && !input.bookId && (input.choice === "all" || input.choice === "min" || input.choice === "none")) {
+    const lastDay = localDay >= period.dayKey;
+    const marks = parseDayMarks(existing?.dayMarks);
+    const prevMark = marks[localDay];
+    // Önce bugünün önceki eklemesi geri alınır
+    if (prevMark) books = books.map((b) => ({ ...b, pages: Math.max(0, (b.pages ?? 0) - (prevMark.add[b.id] ?? 0)) }));
+    if (input.toggle && prevMark?.c === input.choice) delete marks[localDay];
+    else {
+      const add: Record<string, number> = {};
+      for (const b of books) {
+        const cur = b.pages ?? 0;
+        if (input.choice === "none") add[b.id] = 0;
+        // Hesap günü: hedefe (alt sınıra) kalan fark
+        else if (lastDay) add[b.id] = Math.max(0, (input.choice === "all" ? b.target : b.min) - cur);
+        else add[b.id] = Math.round((input.choice === "all" ? b.target : b.min) / WEEK_DAYS);
+      }
+      books = books.map((b) => ({ ...b, pages: (b.pages ?? 0) + add[b.id] }));
+      marks[localDay] = { c: input.choice, add };
+    }
+    // Hiç işaret ve okuma kalmadıysa haftalık kayıt silinir (beklemede)
+    if (existing && !Object.keys(marks).length && books.every((b) => !b.pages)) {
+      await db.readingLog.delete({ where: { id: existing.id } });
+      notifyMark(member.group, userId, period.dayKey, null);
+      return { log: null, period, member, rules, undone: true as const };
+    }
+    const snapshot = { pages: logPages(books), requiredPages: rules.targetPages, minPages: rules.minPages, unit: rules.readUnit, books, dayMarks: marks, kefaret: 0, kefaretPlanId: null };
+    const log = await db.readingLog.upsert({
+      where: { groupId_userId_dayKey: { groupId, userId, dayKey: period.dayKey } },
+      create: { groupId, userId, dayKey: period.dayKey, ...snapshot },
+      update: snapshot,
+    });
+    // Hafta kapandıktan sonra gelen çevrimdışı işlem: yazılmış cezayı düzelt
+    if (late) await fixSettledPenalty(member.group, member, period.dayKey, log.pages, scorePages(log), { ...rules, targetPages: log.requiredPages, minPages: log.minPages });
+    else notifyMark(member.group, userId, period.dayKey, log);
+    return { log, period, member, rules, undone: false as const, day: { key: localDay, choice: marks[localDay]?.c ?? null } };
+  }
   // Kefaret okuması: tüm eserler hedefinde + plandaki ek sayfa (eserlere hedefleri oranında dağıtılır)
   let kefaret = { extra: 0, planId: null as string | null };
   if (input.choice === "kefaret" && !input.bookId) {
@@ -155,7 +198,7 @@ export async function submitReading(userId: string, groupId: string, input: Repo
     // Aynı butona tekrar basıldı: kefaret bildirimi geri alınır
     if (input.toggle && existing?.kefaretPlanId === plan.id) {
       await db.readingLog.delete({ where: { id: existing.id } });
-      if (late) await fixSettledPenalty(member.group, member, period.dayKey, 0, rules);
+      if (late) await fixSettledPenalty(member.group, member, period.dayKey, 0, 0, rules);
       return { log: null, period, member, rules, undone: true as const };
     }
     kefaret = { extra: plan.dailyExtra, planId: plan.id };
@@ -199,7 +242,7 @@ export async function submitReading(userId: string, groupId: string, input: Repo
   const unchanged = !input.bookId && !kefaret.planId && !existing?.kefaretPlanId && books.every((b, i) => b.pages === before[i]);
   if ((input.toggle && unchanged && existing) || (existing && books.every((b) => b.pages == null))) {
     await db.readingLog.delete({ where: { id: existing.id } });
-    if (late) await fixSettledPenalty(member.group, member, period.dayKey, 0, rules);
+    if (late) await fixSettledPenalty(member.group, member, period.dayKey, 0, 0, rules);
     else notifyMark(member.group, userId, period.dayKey, null);
     return { log: null, period, member, rules, undone: true as const };
   }
@@ -219,7 +262,7 @@ export async function submitReading(userId: string, groupId: string, input: Repo
     update: snapshot,
   });
   // Gün kapandıktan sonra gelen çevrimdışı işlem: yazılmış cezayı yeni bildirime göre düzelt
-  if (late) await fixSettledPenalty(member.group, member, period.dayKey, log.pages, { ...rules, targetPages: log.requiredPages, minPages: log.minPages });
+  if (late) await fixSettledPenalty(member.group, member, period.dayKey, log.pages, scorePages(log), { ...rules, targetPages: log.requiredPages, minPages: log.minPages });
   // Diğer gruplarda "aynı eser" olarak bağlanan kitaplar da işaretlenir (orada hedef kadar)
   else await propagateLinkedBooks(userId, groupId, books, rules.readUnit, rules.weekly).catch(() => {});
   // Gün kapandıktan sonra gelen (çevrimdışı) işlemler bildirilmez
@@ -236,12 +279,13 @@ async function fixSettledPenalty(
   member: { userId: string; joinedAt: Date },
   dayKey: string,
   pages: number,
+  score: number,
   rules: Parameters<typeof penaltyFor>[0],
 ) {
   const db = getDb();
   const pen = await db.penalty.findUnique({ where: { groupId_userId_dayKey: { groupId: group.id, userId: member.userId, dayKey } } });
   if (!pen || pen.status !== "UNPAID") return;
-  const amount = penaltyFor(rules, pages);
+  const amount = penaltyFor(rules, score);
   if (amount <= 0) await db.penalty.delete({ where: { id: pen.id } });
   else if (amount !== pen.amount) await db.penalty.update({ where: { id: pen.id }, data: { amount, pagesRead: pages } });
 }

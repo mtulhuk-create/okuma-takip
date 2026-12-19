@@ -71,7 +71,12 @@ export function ReportControls({ groupId, card, compact, onDone }: { groupId: st
     { key: "min", Icon: Check, color: STATE.min },
     { key: "none", Icon: X, color: STATE.none },
   ];
-  const active = me.kefaret ? "kefaret" : wholeChoice(me.books);
+  // Haftalıkta seçili buton bugünün işaretidir (Okudum / Alt sınır / Okumadım o günün okuması)
+  const active = me.kefaret ? "kefaret" : card.weekly ? (card.weekly.today ?? null) : wholeChoice(me.books);
+  // Haftalıkta hesap gününden önce butonlar günlük hedefi (alt sınırı) ekler; hesap günü haftanın tamamını doldurur
+  const dayMode = !!card.weekly && card.weekly.daysLeft > 0;
+  const btnTarget = dayMode ? card.weekly!.daily : me.target;
+  const btnMin = dayMode ? card.weekly!.dailyMin : me.min;
   const plan = me.plan ?? null;
   const fine = me.fine;
   // Kefaret okumasında her esere düşen sayfa (sunucu gönderir: her esere en az 5 sayfa, kalanı hedefleri oranında)
@@ -96,9 +101,9 @@ export function ReportControls({ groupId, card, compact, onDone }: { groupId: st
     ...(plan
       ? [{ key: "kefaret", label: "Kefaret", hint: `Kefaret okuması: bugün ${formatAmount(me.target + plan.dailyExtra, me.unit, true)}`, corner: formatAmount(me.target + plan.dailyExtra, me.unit), Icon: BookHeart, color: STATE.kefaret, body: { choice: "kefaret" } }]
       : []),
-    { key: "all", label: "Okudum", hint: `Okudum: ${formatAmount(me.target, me.unit, true)}`, corner: formatAmount(me.target, me.unit), Icon: CheckCheck, color: STATE.read, body: { choice: "all" } },
-    { key: "min", label: "Alt sınır", hint: `Alt sınırı okudum: ${formatAmount(me.min, me.unit, true)}${fine?.min ? `, ${fine.min} TL ceza` : ""}`, corner: formatAmount(me.min, me.unit), fine: fine?.min ? `-${fine.min} TL` : undefined, Icon: Check, color: STATE.min, body: { choice: "min" } },
-    { key: "none", label: "Okumadım", hint: fine ? `Okumadım: ${fine.none} TL ceza` : "Okumadım", fine: fine ? `-${fine.none} TL` : undefined, Icon: X, color: STATE.none, body: { choice: "none" } },
+    { key: "all", label: "Okudum", hint: dayMode ? `Bugünkü okuma: haftaya +${formatAmount(btnTarget, me.unit, true)}` : `Okudum: ${formatAmount(btnTarget, me.unit, true)}`, corner: (dayMode ? "+" : "") + formatAmount(btnTarget, me.unit), Icon: CheckCheck, color: STATE.read, body: { choice: "all" } },
+    { key: "min", label: "Alt sınır", hint: dayMode ? `Bugün alt sınır: haftaya +${formatAmount(btnMin, me.unit, true)}` : `Alt sınırı okudum: ${formatAmount(btnMin, me.unit, true)}${fine?.min ? `, ${fine.min} TL ceza` : ""}`, corner: (dayMode ? "+" : "") + formatAmount(btnMin, me.unit), fine: !dayMode && fine?.min ? `-${fine.min} TL` : undefined, Icon: Check, color: STATE.min, body: { choice: "min" } },
+    { key: "none", label: "Okumadım", hint: dayMode ? "Bugün okumadım (haftaya eklenmez)" : fine ? `Okumadım: ${fine.none} TL ceza` : "Okumadım", fine: !dayMode && fine ? `-${fine.none} TL` : undefined, Icon: X, color: STATE.none, body: { choice: "none" } },
   ];
   return (
     <View style={{ gap: compact ? 6 : 8 }}>
@@ -208,6 +213,11 @@ export function ReportControls({ groupId, card, compact, onDone }: { groupId: st
           );
         })}
       </Row>
+      {card.weekly && (
+        <Text style={{ fontFamily: fonts.regular, fontSize: 10, color: c.mutedForeground, paddingHorizontal: 4 }}>
+          {dayMode ? "Butonlar bugünün okumasını haftaya ekler; tekrar basınca geri alınır. Hesap günü Okudum haftanın tamamını doldurur." : "Hesap günü: Okudum haftanın hedefini, Alt sınır haftanın alt sınırını tamamlar."}
+        </Text>
+      )}
       <OfflinePending groupId={groupId} dayKey={card.dayKey} />
     </View>
   );
@@ -224,8 +234,12 @@ function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boole
   const [vals, setVals] = useState<Record<string, number>>(() => Object.fromEntries(me.books.map((b) => [b.id, b.pages ?? 0])));
   const step = weekStep(me.unit);
   const total = me.books.reduce((s, b) => s + toPages(vals[b.id] ?? 0, b.bab), 0);
+  // Her eser kendi sınırıyla: bir eserin fazlası diğerinin yerine sayılmaz (sayılan = eserler hedefleriyle sınırlı)
+  const counted = me.books.reduce((s, b) => s + toPages(Math.min(vals[b.id] ?? 0, b.target), b.bab), 0);
+  const allTarget = me.books.every((b) => (vals[b.id] ?? 0) >= b.target);
+  const allMin = me.books.every((b) => (vals[b.id] ?? 0) >= b.min);
   const dirty = me.pages == null || me.books.some((b) => (vals[b.id] ?? 0) !== (b.pages ?? 0));
-  const pct = me.target ? Math.min(100, Math.round((total / me.target) * 100)) : 0;
+  const pct = me.target ? Math.min(100, Math.round((counted / me.target) * 100)) : 0;
   const set = (id: string, v: number) => setVals((o) => ({ ...o, [id]: Math.max(0, Math.round(v)) }));
   const small = { fontFamily: fonts.regular, fontSize: 10.5, color: c.mutedForeground } as const;
   const strong = { fontFamily: fonts.bold, color: c.foreground } as const;
@@ -253,6 +267,13 @@ function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boole
               <Text style={{ fontFamily: fonts.regular, fontSize: 10, color: c.mutedForeground }}>
                 Hedef {formatBookAmount(b.target, me.unit, b.bab)} · alt sınır {formatBookAmount(b.min, me.unit, b.bab)}
               </Text>
+              {v >= b.target ? (
+                <Text style={{ fontFamily: fonts.bold, fontSize: 10, color: STATE.read }}>hedef ✓</Text>
+              ) : v >= b.min ? (
+                <Text style={{ fontFamily: fonts.bold, fontSize: 10, color: STATE.min }}>alt sınır ✓ · hedefe {formatBookAmount(b.target - v, me.unit, b.bab)}</Text>
+              ) : (
+                <Text style={{ fontFamily: fonts.bold, fontSize: 10, color: STATE.none }}>alt sınıra {formatBookAmount(b.min - v, me.unit, b.bab)}</Text>
+              )}
             </View>
             <Pressable accessibilityLabel={`${b.title}: ${step} azalt`} disabled={disabled || v <= 0} onPress={() => set(b.id, v - step)} style={({ pressed }) => [stepBtn(false), { opacity: v <= 0 ? 0.4 : 1 }, pressFx(pressed)]}>
               <Text style={{ fontFamily: fonts.bold, fontSize: 17, color: c.foreground }}>−</Text>
@@ -273,10 +294,10 @@ function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boole
       })}
       <Row gap={8}>
         <View style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: c.muted, overflow: "hidden" }}>
-          <View style={{ width: `${pct}%`, height: "100%", backgroundColor: total >= me.target ? STATE.read : total >= me.min ? STATE.min : c.primary }} />
+          <View style={{ width: `${pct}%`, height: "100%", backgroundColor: allTarget ? STATE.read : allMin ? STATE.min : c.primary }} />
         </View>
         <Text style={small}>
-          <Text style={strong}>{formatAmount(total, me.unit)}</Text> / {formatAmount(me.target, me.unit)}
+          <Text style={strong}>{formatAmount(allTarget ? total : counted, me.unit)}</Text> / {formatAmount(me.target, me.unit)}
         </Text>
         <Pressable
           accessibilityLabel="Haftalık okumayı kaydet"
@@ -288,6 +309,11 @@ function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boole
           <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: "#fff" }}>Kaydet</Text>
         </Pressable>
       </Row>
+      {me.books.length > 1 && (
+        <Text style={{ fontFamily: fonts.regular, fontSize: 10, color: c.mutedForeground }}>
+          {allTarget ? "Tüm eserler hedefinde ✓" : allMin ? "Tüm eserler alt sınırda: alt sınır sayılır" : "Her eser kendi alt sınırına ulaşmalı"} · bir eserin fazlası diğerinin yerine sayılmaz
+        </Text>
+      )}
     </View>
   );
 }
@@ -786,15 +812,17 @@ export function DayShortcut({ card, groupId, onJump, onReported }: { card: Card;
   const total = card.read.length + card.min.length + card.none.length + card.pending.length;
   const done = card.read.length + card.min.length;
   const me = card.me;
-  const myState = me?.pages == null ? null : me.kefaret ? "kefaret" : me.pages >= me.target ? "read" : me.pages >= me.min && me.pages > 0 ? "min" : "none";
+  const dayMode = !!card.weekly && card.weekly.daysLeft > 0;
+  // Haftalıkta seçili durum bugünün işaretidir
+  const myState = card.weekly && me ? (me.kefaret ? "kefaret" : card.weekly.today ? ({ all: "read", min: "min", none: "none" } as const)[card.weekly.today] : null) : me?.pages == null ? null : me.kefaret ? "kefaret" : me.pages >= me.target ? "read" : me.pages >= me.min && me.pages > 0 ? "min" : "none";
   const plan = me?.plan ?? null;
   const fine = me?.fine;
   // Gün kartındaki butonlarla aynı: kefaret (varsa) en başta, sağ üst çentikte sayfa / ceza
   const btns: { choice: string; state: string; label: string; corner?: string; fine?: string; Icon: LucideIcon; color: string }[] = [
     ...(plan && me ? [{ choice: "kefaret", state: "kefaret", label: "Kefaret okuması", corner: formatAmount(me.target + plan.dailyExtra, me.unit), Icon: BookHeart, color: KEFARET }] : []),
-    { choice: "all", state: "read", label: "Okudum", corner: me ? formatAmount(me.target, me.unit) : undefined, Icon: CheckCheck, color: STATE.read },
-    { choice: "min", state: "min", label: "Alt sınır", corner: me ? formatAmount(me.min, me.unit) : undefined, fine: fine?.min ? `-${fine.min} TL` : undefined, Icon: Check, color: STATE.min },
-    { choice: "none", state: "none", label: "Okumadım", fine: fine ? `-${fine.none} TL` : undefined, Icon: X, color: STATE.none },
+    { choice: "all", state: "read", label: "Okudum", corner: me ? (dayMode ? `+${formatAmount(card.weekly!.daily, me.unit)}` : formatAmount(me.target, me.unit)) : undefined, Icon: CheckCheck, color: STATE.read },
+    { choice: "min", state: "min", label: "Alt sınır", corner: me ? (dayMode ? `+${formatAmount(card.weekly!.dailyMin, me.unit)}` : formatAmount(me.min, me.unit)) : undefined, fine: !dayMode && fine?.min ? `-${fine.min} TL` : undefined, Icon: Check, color: STATE.min },
+    { choice: "none", state: "none", label: "Okumadım", fine: !dayMode && fine ? `-${fine.none} TL` : undefined, Icon: X, color: STATE.none },
   ];
   const busy = (k: string) => action.isPending && action.variables?.body?.key === `sc-${k}`;
   return (

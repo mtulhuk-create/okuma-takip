@@ -4,12 +4,12 @@ export type Tier = "gold" | "silver" | "bronze";
 export type PublicUser = { id: string; name: string; username: string | null; imageUrl: string | null; initial?: string };
 export type Me = PublicUser & { nameConfirmed: boolean };
 export type Period = { dayKey: string; start: string; deadline: string; nextStart: string };
-export type PenaltyMode = "FIXED" | "PER_PAGE";
+export type PenaltyMode = "FIXED" | "PER_PAGE" | "HYBRID";
 
 export type Book = { id: string; title: string; targetPages: number; minPages: number };
 /** Okuma hesabı: sayfa ya da süre (MINUTES: hedef / alt sınır / okunan dakika, 15'in katları; eski sunucuda yok) */
 export type ReadUnit = "PAGES" | "MINUTES";
-export type Rules = { penaltyMode: PenaltyMode; readUnit?: ReadUnit; targetPages: number; minPages: number; penaltyAmount: number; minDiscount: number; books: Book[] };
+export type Rules = { penaltyMode: PenaltyMode; readUnit?: ReadUnit; targetPages: number; minPages: number; penaltyAmount: number; minDiscount: number; books: Book[]; /** Karma cezada alt sınırın altında okunan sayfa (15 dk) başına indirim (TL; eski sunucuda yok) */ pageDiscount?: number };
 
 /** Süreyi okunur yazar: 45 dk, 1 sa, 1 sa 15 dk */
 export function formatMinutes(min: number) {
@@ -136,7 +136,7 @@ export type DayCard = {
   /** Ayrıntı kapalı: read = bildirenler, pending = bildirmeyenler */
   simple?: boolean;
   /** Haftalık kart (eski sunucuda yok): hesap günü (0 = Pazar), hesaba kalan gün, günlük hedef / alt sınır */
-  weekly?: { weekDay: number; daysLeft: number; daily: number; dailyMin: number };
+  weekly?: { weekDay: number; daysLeft: number; daily: number; dailyMin: number; today?: "all" | "min" | "none" | null };
 };
 
 export type Stats = { read: number; min: number; none: number; pages: number; minutes?: number };
@@ -176,7 +176,7 @@ export type MeResponse = {
 };
 
 type GroupWithCount = Group & { _count: { members: number } };
-type TeamRules = Pick<Rules, "targetPages" | "minPages" | "penaltyMode" | "penaltyAmount" | "minDiscount"> & { id: string; name: string; books?: unknown };
+type TeamRules = Pick<Rules, "targetPages" | "minPages" | "penaltyMode" | "penaltyAmount" | "minDiscount" | "pageDiscount"> & { id: string; name: string; books?: unknown };
 export type GroupToday = {
   groupId: string;
   dayKey: string;
@@ -322,12 +322,19 @@ export const teamsActive = (g: { teamsEnabled: boolean; teams?: unknown[] }) => 
 
 export function penaltyFor(r: Rules, pages: number) {
   if (pages >= r.targetPages) return 0;
+  // Karma: alt sınır cezası; alt sınırın altında tam cezadan okunan her sayfa (15 dk) için indirim, alt sınır cezasının altına inmez
+  if (r.penaltyMode === "HYBRID") {
+    const atMin = Math.round((r.penaltyAmount * (100 - r.minDiscount)) / 100);
+    if (pages >= r.minPages) return atMin;
+    return Math.max(atMin, r.penaltyAmount - (r.readUnit === "MINUTES" ? Math.floor(pages / 15) : pages) * (r.pageDiscount ?? 1));
+  }
   // Saat hesabında eksik her 15 dakika (başlanan dilim tam sayılır)
   if (r.penaltyMode === "PER_PAGE") return r.penaltyAmount * (r.readUnit === "MINUTES" ? Math.ceil((r.targetPages - pages) / 15) : r.targetPages - pages);
   return pages >= r.minPages ? Math.round((r.penaltyAmount * (100 - r.minDiscount)) / 100) : r.penaltyAmount;
 }
 
-export function describePenalty(r: Pick<Rules, "penaltyMode" | "penaltyAmount" | "minDiscount" | "readUnit">) {
+export function describePenalty(r: Pick<Rules, "penaltyMode" | "penaltyAmount" | "minDiscount" | "readUnit" | "pageDiscount">) {
+  if (r.penaltyMode === "HYBRID") return `${r.penaltyAmount} TL · alt sınırda %${r.minDiscount} indirim · altında okunan ${r.readUnit === "MINUTES" ? "15 dk" : "sayfa"} başına ${r.pageDiscount ?? 1} TL indirim`;
   if (r.penaltyMode === "PER_PAGE") return r.readUnit === "MINUTES" ? `Eksik 15 dk başına ${r.penaltyAmount} TL` : `Eksik sayfa başına ${r.penaltyAmount} TL`;
   return r.minDiscount > 0 ? `${r.penaltyAmount} TL · alt sınırda %${r.minDiscount} indirim` : `${r.penaltyAmount} TL / gün`;
 }
