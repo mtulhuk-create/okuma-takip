@@ -1,6 +1,6 @@
 "use client";
 
-import { BookHeart, BookOpen, Check, Flame, CheckCheck, ChevronRight, Clock, Link2, Lock, Snail, Sparkles, X } from "lucide-react";
+import { BookHeart, BookOpen, Check, Flame, CheckCheck, ChevronRight, Clock, Info, Link2, Lock, Snail, Sparkles, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { reportReading } from "@/app/actions";
@@ -208,11 +208,6 @@ function ReportControls({ groupId, card, onDone, compact }: { groupId: string; c
           onClick={() => send({ choice: "none" }, "none")}
         />
       </div>
-      {card.weekly && (
-        <p className="px-1 text-[10px] leading-tight text-muted-foreground">
-          {dayMode ? "Butonlar bugünün okumasını haftaya ekler; tekrar basınca geri alınır. Hesap günü Okudum haftanın tamamını doldurur." : "Hesap günü: Okudum haftanın hedefini, Alt sınır haftanın alt sınırını tamamlar."}
-        </p>
-      )}
       {error && <p className="text-xs font-medium text-destructive">{error}</p>}
     </div>
   );
@@ -231,16 +226,30 @@ function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boole
   // Her eser kendi sınırıyla: bir eserin fazlası diğerinin yerine sayılmaz (sayılan = eserler hedefleriyle sınırlı)
   const counted = me.books.reduce((s, b) => s + toPages(Math.min(vals[b.id] ?? 0, b.target), b.bab), 0);
   const allTarget = me.books.every((b) => (vals[b.id] ?? 0) >= b.target);
-  const allMin = me.books.every((b) => (vals[b.id] ?? 0) >= b.min);
   const dirty = me.pages == null || me.books.some((b) => (vals[b.id] ?? 0) !== (b.pages ?? 0));
-  const pct = me.target ? Math.min(100, Math.round((counted / me.target) * 100)) : 0;
+  const [help, setHelp] = useState(false);
+  const dayMode = w.daysLeft > 0;
+  const tone = (v: number, b: { target: number; min: number }) => (v >= b.target ? "emerald" : v >= b.min ? "amber" : "rose");
   const set = (id: string, v: number) => setVals((o) => ({ ...o, [id]: Math.max(0, Math.round(v)) }));
   return (
     <div className="space-y-1.5 rounded-lg border border-border p-2">
-      <p className="text-[10.5px] leading-tight text-muted-foreground">
-        Günlük hedef <b className="text-foreground">{formatAmount(w.daily, me.unit)}</b> · haftalık <b className="text-foreground">{formatAmount(me.target, me.unit)}</b> ·{" "}
-        {w.daysLeft === 0 ? <b className="text-rose-600 dark:text-rose-400">hesap bugün</b> : <>{DAY_NAMES[w.weekDay]} hesabına <b className="text-foreground">{w.daysLeft} gün</b></>}
-      </p>
+      <div className="flex items-center gap-1">
+        <p className="min-w-0 flex-1 truncate text-[10.5px] leading-tight text-muted-foreground">
+          Günlük <b className="text-foreground">{formatAmount(w.daily, me.unit)}</b> · haftalık <b className="text-foreground">{formatAmount(me.target, me.unit)}</b> ·{" "}
+          {dayMode ? <>{DAY_NAMES[w.weekDay]}&apos;ya <b className="text-foreground">{w.daysLeft} gün</b></> : <b className="text-rose-600 dark:text-rose-400">hesap bugün</b>}
+        </p>
+        <button type="button" onClick={() => setHelp((h) => !h)} aria-label="Haftalık kart nasıl çalışır" aria-expanded={help} className={`shrink-0 ${help ? "text-primary" : "text-muted-foreground"}`}>
+          <Info className="size-3.5" />
+        </button>
+      </div>
+      {help && (
+        <ul className="list-disc rounded-md bg-muted px-4 py-1.5 text-[10px] leading-snug text-muted-foreground">
+          <li>− / + ile hafta boyunca okuduğunu eser eser gir, Kaydet&apos;e bas.</li>
+          <li>Okudum / Alt sınır {dayMode ? "bugünün okumasını haftaya ekler; tekrar basınca geri alınır" : "haftanın hedefini / alt sınırını tamamlar"}.</li>
+          <li>Hesap günü Okudum haftanın tamamını doldurur.</li>
+          <li>Her eser kendi alt sınırına ulaşmalı; bir eserin fazlası diğerinin yerine sayılmaz.</li>
+        </ul>
+      )}
       <ul className="space-y-1">
         {me.books.map((b) => {
           const v = vals[b.id] ?? 0;
@@ -248,19 +257,19 @@ function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boole
             <li key={b.id} className="flex items-center gap-2">
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[12.5px] font-semibold leading-snug">{b.title}</p>
-                <p className="text-[10px] leading-tight text-muted-foreground">
-                  Hedef {formatBookAmount(b.target, me.unit, b.bab)} · alt sınır {formatBookAmount(b.min, me.unit, b.bab)} ·{" "}
+                <p className="truncate text-[10px] leading-tight text-muted-foreground">
+                  {formatBookAmount(b.target, me.unit, b.bab)} · alt {formatBookAmount(b.min, me.unit, b.bab)} ·{" "}
                   {v >= b.target ? (
                     <b className="text-emerald-600 dark:text-emerald-400">hedef ✓</b>
                   ) : v >= b.min ? (
-                    <b className="text-amber-600 dark:text-amber-400">alt sınır ✓ · hedefe {formatBookAmount(b.target - v, me.unit, b.bab)}</b>
+                    <b className="text-amber-600 dark:text-amber-400">alt ✓ · hedefe {formatBookAmount(b.target - v, me.unit, b.bab)}</b>
                   ) : (
                     <b className="text-rose-600 dark:text-rose-400">alt sınıra {formatBookAmount(b.min - v, me.unit, b.bab)}</b>
                   )}
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-1">
-                <button type="button" aria-label={`${b.title}: ${step} azalt`} disabled={disabled || v <= 0} onClick={() => set(b.id, v - step)} className={`flex size-7 items-center justify-center rounded-md border border-border text-base font-bold disabled:opacity-40 ${press}`}>
+                <button type="button" aria-label={`${b.title}: ${step} azalt`} disabled={disabled || v <= 0} onClick={() => set(b.id, v - step)} className={`flex h-6 w-7 items-center justify-center rounded-md border border-border text-base font-bold disabled:opacity-40 ${press}`}>
                   −
                 </button>
                 <input
@@ -270,9 +279,9 @@ function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boole
                   value={v}
                   onChange={(e) => set(b.id, Number(e.target.value) || 0)}
                   aria-label={`${b.title} okunan`}
-                  className="h-7 w-12 rounded-md border border-border bg-background text-center text-[13px] font-bold tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+                  className="h-6 w-10 rounded-md border border-border bg-background text-center text-[13px] font-bold tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
                 />
-                <button type="button" aria-label={`${b.title}: ${step} artır`} disabled={disabled} onClick={() => set(b.id, v + step)} className={`flex size-7 items-center justify-center rounded-md border border-primary/50 text-base font-bold text-primary disabled:opacity-40 ${press}`}>
+                <button type="button" aria-label={`${b.title}: ${step} artır`} disabled={disabled} onClick={() => set(b.id, v + step)} className={`flex h-6 w-7 items-center justify-center rounded-md border border-primary/50 text-base font-bold text-primary disabled:opacity-40 ${press}`}>
                   +
                 </button>
               </div>
@@ -281,8 +290,18 @@ function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boole
         })}
       </ul>
       <div className="flex items-center gap-2">
-        <span className="flex h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
-          <span className={`block h-full ${allTarget ? "bg-emerald-500" : allMin ? "bg-amber-500" : "bg-primary"}`} style={{ width: `${pct}%` }} />
+        {/* Eser başına parçalı çubuk: parça genişliği eserin hedefi kadar (çok okunan en büyük), doluluğu o eserin ilerlemesi */}
+        <span className="flex flex-1 gap-[3px]">
+          {me.books.map((b) => {
+            const v = vals[b.id] ?? 0;
+            const p = b.target ? Math.min(100, Math.round((v / b.target) * 100)) : 0;
+            const t = tone(v, b);
+            return (
+              <span key={b.id} title={`${b.title}: ${formatBookAmount(v, me.unit, b.bab)} / ${formatBookAmount(b.target, me.unit, b.bab)}`} className="block h-1.5 min-w-1 overflow-hidden rounded-full bg-muted" style={{ flex: Math.max(1, toPages(b.target, b.bab)) }}>
+                <span className={`block h-full ${t === "emerald" ? "bg-emerald-500" : t === "amber" ? "bg-amber-500" : "bg-rose-500"}`} style={{ width: `${p}%` }} />
+              </span>
+            );
+          })}
         </span>
         <span className="shrink-0 text-[10.5px] tabular-nums text-muted-foreground" title="Sayılan: her eser en fazla kendi hedefi kadar">
           <b className="text-foreground">{formatAmount(allTarget ? total : counted, me.unit)}</b> / {formatAmount(me.target, me.unit)}
@@ -291,17 +310,12 @@ function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boole
           type="button"
           disabled={disabled || !dirty}
           onClick={() => onSave(vals)}
-          className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-primary px-2.5 text-[11px] font-bold text-primary-foreground disabled:opacity-50 ${press}`}
+          className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-primary px-2.5 text-[11px] font-bold text-primary-foreground disabled:opacity-50 ${press}`}
         >
           {busy ? <Spinner /> : <Check className="size-3.5" />}
           Kaydet
         </button>
       </div>
-      {me.books.length > 1 && (
-        <p className="text-[10px] leading-tight text-muted-foreground">
-          {allTarget ? "Tüm eserler hedefinde ✓" : allMin ? "Tüm eserler alt sınırda: alt sınır sayılır" : "Her eser kendi alt sınırına ulaşmalı"} · bir eserin fazlası diğerinin yerine sayılmaz
-        </p>
-      )}
     </div>
   );
 }
