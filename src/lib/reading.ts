@@ -6,7 +6,7 @@ import { authorBadge } from "./author-badge";
 import { fcmEnabled, pushData } from "./fcm";
 import { shownName } from "./names";
 import { notifyUsers } from "./notify";
-import { ALL_BOOKS_ID, BAB_PER_PAGE, MINUTE_STEP, formatAmount, isBabBook, kefaretStep, logPages, parseBookLogs, penaltyFor, rulesFor, parseDayMarks, scorePages, splitKefaret, toPages, WEEK_DAYS, type BookLog, type ReadUnit } from "./rules";
+import { ALL_BOOKS_ID, BAB_PER_PAGE, MINUTE_STEP, formatAmount, isBabBook, kefaretStep, logPages, parseBookLogs, penaltyFor, rulesFor, parseDayMarks, scorePages, splitKefaret, todayBookPages, toPages, WEEK_DAYS, type BookLog, type DayChoice, type DayMark, type ReadUnit } from "./rules";
 import { DAY, MIN, dayKeyFromUtcMidnight, openPeriod, periodFor } from "./schedule";
 
 /** all/min/none: tüm eserler için · pages: toplam sayfa (eserlere sırayla dağıtılır) · book: tek eser */
@@ -39,7 +39,22 @@ export function markLabel(log: { pages: number; requiredPages: number; minPages:
   return score >= log.minPages ? `☑️ Alt sınırı okudu · ${f}` : `📖 ${f} okudu`;
 }
 
-type MarkLog = Parameters<typeof markLabel>[0] & { id: string; updatedAt: Date; books: unknown };
+type MarkLog = Parameters<typeof markLabel>[0] & { id: string; updatedAt: Date; books: unknown; dayMarks?: unknown };
+
+/**
+ * Sabit karttaki seçili butonlar için eser başına sayfa. Haftalık grupta hesap gününden önce kart bugünün
+ * okumasını gösterir (bugün eklenen miktar); hesap günü ve günlük grupta kaydın kendisi.
+ * "*": eski telefonların "Tüm eserler" satırı (toplam, sayfa olarak).
+ */
+export function cardBooks(group: { periodType?: string | null; tzOffset: number }, dayKey: string, log: { books: unknown; pages: number; dayMarks?: unknown } | null, now = new Date()) {
+  const logged = parseBookLogs(log?.books);
+  const localDay = dayKeyFromUtcMidnight(Math.floor((now.getTime() + group.tzOffset * MIN) / DAY) * DAY);
+  const dayMode = group.periodType === "WEEKLY" && localDay < dayKey;
+  const books = dayMode ? todayBookPages(logged, parseDayMarks(log?.dayMarks)[localDay]) : logged.map((b) => ({ id: b.id, pages: b.pages }));
+  if (!log || logged.length < 2) return books;
+  const total = dayMode ? books.reduce((s, b, i) => s + toPages(b.pages ?? 0, logged[i].bab), 0) : log.pages;
+  return [...books, { id: ALL_BOOKS_ID, pages: dayMode && books.every((b) => b.pages == null) ? null : total }];
+}
 
 /**
  * İşaretleme yapılınca (ya da geri alınınca), yanıttan sonra arka planda:
@@ -74,8 +89,10 @@ function notifyMark(group: Group & { teams: Team[] }, userId: string, dayKey: st
       }
       // İşaretleyenin kendi cihazları: hatırlatmalar iptal, kartındaki seçili butonlar güncel
       // "*": eski telefonların "Tüm eserler" satırı (günün toplam sayfası)
-      const books = [...parseBookLogs(log?.books).map((b) => ({ id: b.id, pages: b.pages })), ...(log && parseBookLogs(log.books).length > 1 ? [{ id: ALL_BOOKS_ID, pages: log.pages }] : [])];
-      jobs.push(pushData([userId], { type: "reported", groupId: group.id, dayKey, reported: log ? "1" : "0", books: JSON.stringify(books), kefaretOn: log && log.kefaret > 0 ? "1" : "0" }));
+      const books = cardBooks(group, dayKey, log);
+      // Haftalıkta hatırlatmalar yalnızca hafta tamamlanınca iptal edilir
+      const done = !!log && (group.periodType !== "WEEKLY" || log.kefaret > 0 || scorePages(log) >= log.requiredPages);
+      jobs.push(pushData([userId], { type: "reported", groupId: group.id, dayKey, reported: done ? "1" : "0", books: JSON.stringify(books), kefaretOn: log && log.kefaret > 0 ? "1" : "0" }));
     }
     await Promise.allSettled(jobs);
   };
@@ -154,25 +171,36 @@ export async function submitReading(userId: string, groupId: string, input: Repo
   // Okumadım hiçbir zaman haftanın girilmiş sayfalarını silmez: "bugün okumadım" olarak işaretlenir.
   const at = input.at ?? now;
   const localDay = dayKeyFromUtcMidnight(Math.floor((at.getTime() + member.group.tzOffset * MIN) / DAY) * DAY);
-  if (rules.weekly && !input.bookId && (input.choice === "all" || input.choice === "min" || input.choice === "none")) {
+  const weekBook = !!input.bookId && !!input.bookChoice;
+  const weekWhole = !input.bookId && (input.choice === "all" || input.choice === "min" || input.choice === "none");
+  if (rules.weekly && (weekBook || weekWhole)) {
     const lastDay = localDay >= period.dayKey;
     const marks = parseDayMarks(existing?.dayMarks);
-    const prevMark = marks[localDay];
-    // Önce bugünün önceki eklemesi geri alınır
-    if (prevMark) books = books.map((b) => ({ ...b, pages: Math.max(0, (b.pages ?? 0) - (prevMark.add[b.id] ?? 0)) }));
-    if (input.toggle && prevMark?.c === input.choice) delete marks[localDay];
-    else {
-      const add: Record<string, number> = {};
-      for (const b of books) {
-        const cur = b.pages ?? 0;
-        if (input.choice === "none") add[b.id] = 0;
-        // Hesap günü: hedefe (alt sınıra) kalan fark
-        else if (lastDay) add[b.id] = Math.max(0, (input.choice === "all" ? b.target : b.min) - cur);
-        else add[b.id] = Math.round((input.choice === "all" ? b.target : b.min) / WEEK_DAYS);
-      }
-      books = books.map((b) => ({ ...b, pages: (b.pages ?? 0) + add[b.id] }));
-      marks[localDay] = { c: input.choice, add };
-    }
+    const m: DayMark = marks[localDay] ?? { c: "mix", add: {}, bc: {} };
+    const want: DayChoice = weekBook ? (input.bookChoice === "read" ? "all" : input.bookChoice!) : (input.choice as DayChoice);
+    const ids = weekBook ? [input.bookId!] : books.map((b) => b.id);
+    if (weekBook && !books.some((b) => b.id === input.bookId)) throw new Error("Eser bulunamadı");
+    // Aynı seçim tekrar: bugünkü işaret geri alınır
+    const undo = !!input.toggle && ids.every((id) => m.bc[id] === want);
+    books = books.map((b) => {
+      if (!ids.includes(b.id)) return b;
+      // Önce bugünkü önceki ekleme geri alınır
+      let cur = Math.max(0, (b.pages ?? 0) - (m.add[b.id] ?? 0));
+      delete m.add[b.id];
+      delete m.bc[b.id];
+      if (undo) return { ...b, pages: b.pages == null ? null : cur };
+      // Hesap günü: hedefe (alt sınıra) kalan fark; öncesinde günlük hedef (alt sınır)
+      const goal = want === "all" ? b.target : b.min;
+      const add = want === "none" ? 0 : lastDay ? Math.max(0, goal - cur) : Math.round(goal / WEEK_DAYS);
+      cur += add;
+      m.add[b.id] = add;
+      m.bc[b.id] = want;
+      return { ...b, pages: cur };
+    });
+    const choices = books.map((b) => m.bc[b.id]);
+    m.c = choices.every((c) => c && c === choices[0]) ? choices[0] : "mix";
+    if (Object.keys(m.bc).length) marks[localDay] = m;
+    else delete marks[localDay];
     // Hiç işaret ve okuma kalmadıysa haftalık kayıt silinir (beklemede)
     if (existing && !Object.keys(marks).length && books.every((b) => !b.pages)) {
       await db.readingLog.delete({ where: { id: existing.id } });
@@ -188,7 +216,8 @@ export async function submitReading(userId: string, groupId: string, input: Repo
     // Hafta kapandıktan sonra gelen çevrimdışı işlem: yazılmış cezayı düzelt
     if (late) await fixSettledPenalty(member.group, member, period.dayKey, log.pages, scorePages(log), { ...rules, targetPages: log.requiredPages, minPages: log.minPages });
     else notifyMark(member.group, userId, period.dayKey, log);
-    return { log, period, member, rules, undone: false as const, day: { key: localDay, choice: marks[localDay]?.c ?? null } };
+    const mk = marks[localDay];
+    return { log, period, member, rules, undone: false as const, day: { key: localDay, choice: mk && mk.c !== "mix" ? mk.c : null, last: lastDay, books: lastDay ? null : todayBookPages(books, mk) } };
   }
   // Kefaret okuması: tüm eserler hedefinde + plandaki ek sayfa (eserlere hedefleri oranında dağıtılır)
   let kefaret = { extra: 0, planId: null as string | null };

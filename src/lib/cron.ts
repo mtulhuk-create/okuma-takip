@@ -10,6 +10,8 @@ import { processDues } from "./dues";
 import { finalizeVotes, processBadges } from "./badges";
 import { processKefaretDay } from "./kefaret";
 import { signQuickToken } from "./token";
+import { fcmEnabled, pushData } from "./fcm";
+import { cardBooks } from "./reading";
 
 
 type G = Group & { teams: Team[] };
@@ -75,6 +77,8 @@ export async function runCron(now = new Date()) {
     if (!open) continue;
     // Yeni gün başladı: gün kartı bildirimi (ilk 3 saat içinde, bir kez)
     if (now.getTime() - open.start.getTime() < 3 * 3_600_000) await sendDayStart(g, open).catch(() => 0);
+    // Haftalık grup: telefondaki sabit kart yeni günün işaretine (boş) döner
+    if (isWeekly(g)) await refreshWeekCards(g, open.dayKey, now).catch((e) => console.error("haftalık kart", e));
     const minsLeft = Math.ceil((open.deadline.getTime() - now.getTime()) / MIN);
     let kind: string | null = null;
     if (minsLeft <= 10 && minsLeft >= 1) kind = "CD";
@@ -113,6 +117,23 @@ export async function runCron(now = new Date()) {
   await db.notificationLog.deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - 30 * DAY) } } });
   await db.groupEvent.deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - DAY) } } });
   return stats;
+}
+
+/** Haftalık grupta her sabah: üyelerin telefonundaki sabit kartta bugünün işaretleri (yeni gün: hepsi boş) */
+async function refreshWeekCards(g: G, dayKey: string, now: Date) {
+  if (!fcmEnabled()) return;
+  const db = getDb();
+  const [members, logs] = await Promise.all([
+    db.groupMember.findMany({ where: { groupId: g.id, status: "ACTIVE" }, select: { userId: true } }),
+    db.readingLog.findMany({ where: { groupId: g.id, dayKey }, select: { userId: true, books: true, pages: true, dayMarks: true, kefaret: true } }),
+  ]);
+  const byUser = new Map(logs.map((l) => [l.userId, l]));
+  await Promise.allSettled(
+    members.map((m) => {
+      const log = byUser.get(m.userId) ?? null;
+      return pushData([m.userId], { type: "reported", groupId: g.id, dayKey, reported: "0", books: JSON.stringify(cardBooks(g, dayKey, log, now)), kefaretOn: log && log.kefaret > 0 ? "1" : "0" });
+    }),
+  );
 }
 
 export { processDues } from "./dues";

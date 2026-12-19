@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { BookHeart, BookOpen, Flame, Check, CheckCheck, ChevronRight, Clock, CloudOff, Link2, Lock, Snail, Sparkles, X, type LucideIcon } from "lucide-react-native";
+import { BookHeart, BookOpen, Flame, Check, CheckCheck, ChevronRight, Clock, CloudOff, Info, Link2, Lock, Snail, Sparkles, X, type LucideIcon } from "lucide-react-native";
 import { memo, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, Text, TextInput, View, Platform, Vibration, Animated, useColorScheme, type StyleProp, type ViewStyle } from "react-native";
 import { useAction } from "@/lib/api";
@@ -213,11 +213,6 @@ export function ReportControls({ groupId, card, compact, onDone }: { groupId: st
           );
         })}
       </Row>
-      {card.weekly && (
-        <Text style={{ fontFamily: fonts.regular, fontSize: 10, color: c.mutedForeground, paddingHorizontal: 4 }}>
-          {dayMode ? "Butonlar bugünün okumasını haftaya ekler; tekrar basınca geri alınır. Hesap günü Okudum haftanın tamamını doldurur." : "Hesap günü: Okudum haftanın hedefini, Alt sınır haftanın alt sınırını tamamlar."}
-        </Text>
-      )}
       <OfflinePending groupId={groupId} dayKey={card.dayKey} />
     </View>
   );
@@ -232,51 +227,59 @@ function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boole
   const me = card.me!;
   const w = card.weekly!;
   const [vals, setVals] = useState<Record<string, number>>(() => Object.fromEntries(me.books.map((b) => [b.id, b.pages ?? 0])));
+  const [help, setHelp] = useState(false);
   const step = weekStep(me.unit);
   const total = me.books.reduce((s, b) => s + toPages(vals[b.id] ?? 0, b.bab), 0);
   // Her eser kendi sınırıyla: bir eserin fazlası diğerinin yerine sayılmaz (sayılan = eserler hedefleriyle sınırlı)
   const counted = me.books.reduce((s, b) => s + toPages(Math.min(vals[b.id] ?? 0, b.target), b.bab), 0);
   const allTarget = me.books.every((b) => (vals[b.id] ?? 0) >= b.target);
-  const allMin = me.books.every((b) => (vals[b.id] ?? 0) >= b.min);
   const dirty = me.pages == null || me.books.some((b) => (vals[b.id] ?? 0) !== (b.pages ?? 0));
-  const pct = me.target ? Math.min(100, Math.round((counted / me.target) * 100)) : 0;
   const set = (id: string, v: number) => setVals((o) => ({ ...o, [id]: Math.max(0, Math.round(v)) }));
-  const small = { fontFamily: fonts.regular, fontSize: 10.5, color: c.mutedForeground } as const;
+  const tone = (v: number, b: { target: number; min: number }) => (v >= b.target ? STATE.read : v >= b.min ? STATE.min : STATE.none);
+  const small = { fontFamily: fonts.regular, fontSize: 10, color: c.mutedForeground } as const;
   const strong = { fontFamily: fonts.bold, color: c.foreground } as const;
-  const stepBtn = (on: boolean) => ({ width: 32, height: 30, borderRadius: 7, borderWidth: 1, borderColor: on ? c.primary + "88" : c.border, backgroundColor: c.card, alignItems: "center", justifyContent: "center" }) as const;
+  const stepBtn = (on: boolean) => ({ width: 28, height: 26, borderRadius: 6, borderWidth: 1, borderColor: on ? c.primary + "88" : c.border, backgroundColor: c.card, alignItems: "center", justifyContent: "center" }) as const;
+  const dayMode = w.daysLeft > 0;
   return (
-    <View style={{ gap: 6, borderWidth: 1, borderColor: c.border, borderRadius: 10, padding: 8 }}>
-      <Text style={small}>
-        Günlük hedef <Text style={strong}>{formatAmount(w.daily, me.unit)}</Text> · haftalık <Text style={strong}>{formatAmount(me.target, me.unit)}</Text> ·{" "}
-        {w.daysLeft === 0 ? (
-          <Text style={{ fontFamily: fonts.bold, color: STATE.none }}>hesap bugün</Text>
-        ) : (
-          <Text>
-            {DAY_NAMES[w.weekDay]} hesabına <Text style={strong}>{w.daysLeft} gün</Text>
-          </Text>
-        )}
-      </Text>
+    <View style={{ gap: 5, borderWidth: 1, borderColor: c.border, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 6 }}>
+      <Row gap={4}>
+        <Text numberOfLines={1} style={{ ...small, flex: 1 }}>
+          Günlük <Text style={strong}>{formatAmount(w.daily, me.unit)}</Text> · haftalık <Text style={strong}>{formatAmount(me.target, me.unit)}</Text> ·{" "}
+          {dayMode ? (
+            <Text>
+              {DAY_NAMES[w.weekDay]}&apos;ya <Text style={strong}>{w.daysLeft} gün</Text>
+            </Text>
+          ) : (
+            <Text style={{ fontFamily: fonts.bold, color: STATE.none }}>hesap bugün</Text>
+          )}
+        </Text>
+        {/* Nasıl çalışır: kısa açıklama dokununca açılır (kart yüksekliği artmasın) */}
+        <Pressable onPress={() => setHelp((h) => !h)} hitSlop={8} accessibilityLabel="Haftalık kart nasıl çalışır">
+          <Info size={14} color={help ? c.primary : c.mutedForeground} />
+        </Pressable>
+      </Row>
+      {help && (
+        <Text style={{ ...small, backgroundColor: c.muted, borderRadius: 6, padding: 6 }}>
+          • − / + ile hafta boyunca okuduğunu eser eser gir, Kaydet&apos;e bas.{"\n"}• Okudum / Alt sınır {dayMode ? "bugünün okumasını haftaya ekler; tekrar basınca geri alınır" : "haftanın hedefini / alt sınırını tamamlar"}.{"\n"}• Hesap günü Okudum haftanın tamamını doldurur.{"\n"}• Her eser kendi alt sınırına ulaşmalı; bir eserin fazlası diğerinin yerine sayılmaz.
+        </Text>
+      )}
       {me.books.map((b) => {
         const v = vals[b.id] ?? 0;
         return (
-          <Row key={b.id} gap={6}>
+          <Row key={b.id} gap={5}>
             <View style={{ flex: 1 }}>
-              <Text numberOfLines={1} style={{ fontFamily: fonts.semibold, fontSize: 13, color: c.foreground }}>
+              <Text numberOfLines={1} style={{ fontFamily: fonts.semibold, fontSize: 12.5, color: c.foreground }}>
                 {b.title}
               </Text>
-              <Text style={{ fontFamily: fonts.regular, fontSize: 10, color: c.mutedForeground }}>
-                Hedef {formatBookAmount(b.target, me.unit, b.bab)} · alt sınır {formatBookAmount(b.min, me.unit, b.bab)}
+              <Text numberOfLines={1} style={small}>
+                {formatBookAmount(b.target, me.unit, b.bab)} · alt {formatBookAmount(b.min, me.unit, b.bab)} ·{" "}
+                <Text style={{ fontFamily: fonts.bold, color: tone(v, b) }}>
+                  {v >= b.target ? "hedef ✓" : v >= b.min ? `alt ✓ · hedefe ${formatBookAmount(b.target - v, me.unit, b.bab)}` : `alt sınıra ${formatBookAmount(b.min - v, me.unit, b.bab)}`}
+                </Text>
               </Text>
-              {v >= b.target ? (
-                <Text style={{ fontFamily: fonts.bold, fontSize: 10, color: STATE.read }}>hedef ✓</Text>
-              ) : v >= b.min ? (
-                <Text style={{ fontFamily: fonts.bold, fontSize: 10, color: STATE.min }}>alt sınır ✓ · hedefe {formatBookAmount(b.target - v, me.unit, b.bab)}</Text>
-              ) : (
-                <Text style={{ fontFamily: fonts.bold, fontSize: 10, color: STATE.none }}>alt sınıra {formatBookAmount(b.min - v, me.unit, b.bab)}</Text>
-              )}
             </View>
             <Pressable accessibilityLabel={`${b.title}: ${step} azalt`} disabled={disabled || v <= 0} onPress={() => set(b.id, v - step)} style={({ pressed }) => [stepBtn(false), { opacity: v <= 0 ? 0.4 : 1 }, pressFx(pressed)]}>
-              <Text style={{ fontFamily: fonts.bold, fontSize: 17, color: c.foreground }}>−</Text>
+              <Text style={{ fontFamily: fonts.bold, fontSize: 15, color: c.foreground }}>−</Text>
             </Pressable>
             <TextInput
               value={String(v)}
@@ -284,36 +287,40 @@ function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boole
               keyboardType="number-pad"
               selectTextOnFocus
               accessibilityLabel={`${b.title} okunan`}
-              style={{ width: 48, height: 30, paddingVertical: 0, borderWidth: 1, borderColor: c.border, borderRadius: 7, textAlign: "center", fontFamily: fonts.bold, fontSize: 14, color: c.foreground, backgroundColor: c.background }}
+              style={{ width: 40, height: 26, paddingVertical: 0, borderWidth: 1, borderColor: c.border, borderRadius: 6, textAlign: "center", fontFamily: fonts.bold, fontSize: 13, color: c.foreground, backgroundColor: c.background }}
             />
             <Pressable accessibilityLabel={`${b.title}: ${step} artır`} disabled={disabled} onPress={() => set(b.id, v + step)} style={({ pressed }) => [stepBtn(true), pressFx(pressed)]}>
-              <Text style={{ fontFamily: fonts.bold, fontSize: 17, color: c.primary }}>+</Text>
+              <Text style={{ fontFamily: fonts.bold, fontSize: 15, color: c.primary }}>+</Text>
             </Pressable>
           </Row>
         );
       })}
-      <Row gap={8}>
-        <View style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: c.muted, overflow: "hidden" }}>
-          <View style={{ width: `${pct}%`, height: "100%", backgroundColor: allTarget ? STATE.read : allMin ? STATE.min : c.primary }} />
+      <Row gap={6}>
+        {/* Eser başına parçalı çubuk: parça genişliği eserin hedefi kadar (çok okunan en büyük), dolulğu o eserin ilerlemesi */}
+        <View style={{ flex: 1, flexDirection: "row", gap: 3 }}>
+          {me.books.map((b) => {
+            const v = vals[b.id] ?? 0;
+            const pct = b.target ? Math.min(100, Math.round((v / b.target) * 100)) : 0;
+            return (
+              <View key={b.id} style={{ flex: Math.max(1, toPages(b.target, b.bab)), height: 6, borderRadius: 3, backgroundColor: c.muted, overflow: "hidden" }}>
+                <View style={{ width: `${pct}%`, height: "100%", backgroundColor: tone(v, b) }} />
+              </View>
+            );
+          })}
         </View>
         <Text style={small}>
-          <Text style={strong}>{formatAmount(allTarget ? total : counted, me.unit)}</Text> / {formatAmount(me.target, me.unit)}
+          <Text style={strong}>{formatAmount(allTarget ? total : counted, me.unit)}</Text>/{formatAmount(me.target, me.unit)}
         </Text>
         <Pressable
           accessibilityLabel="Haftalık okumayı kaydet"
           disabled={disabled || !dirty}
           onPress={() => onSave(vals)}
-          style={({ pressed }) => [{ height: 30, borderRadius: 7, paddingHorizontal: 12, backgroundColor: c.primary, flexDirection: "row", alignItems: "center", gap: 4, opacity: disabled || !dirty ? 0.5 : 1 }, pressFx(pressed)]}
+          style={({ pressed }) => [{ height: 26, borderRadius: 6, paddingHorizontal: 10, backgroundColor: c.primary, flexDirection: "row", alignItems: "center", gap: 3, opacity: disabled || !dirty ? 0.45 : 1 }, pressFx(pressed)]}
         >
-          {busy ? <ActivityIndicator size="small" color="#fff" /> : <Check size={14} color="#fff" />}
-          <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: "#fff" }}>Kaydet</Text>
+          {busy ? <ActivityIndicator size="small" color="#fff" /> : <Check size={13} color="#fff" />}
+          <Text style={{ fontFamily: fonts.bold, fontSize: 11.5, color: "#fff" }}>Kaydet</Text>
         </Pressable>
       </Row>
-      {me.books.length > 1 && (
-        <Text style={{ fontFamily: fonts.regular, fontSize: 10, color: c.mutedForeground }}>
-          {allTarget ? "Tüm eserler hedefinde ✓" : allMin ? "Tüm eserler alt sınırda: alt sınır sayılır" : "Her eser kendi alt sınırına ulaşmalı"} · bir eserin fazlası diğerinin yerine sayılmaz
-        </Text>
-      )}
     </View>
   );
 }

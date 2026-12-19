@@ -2,7 +2,7 @@ import { getDayCards } from "@/lib/day";
 import { getDb } from "@/lib/db";
 import { publish } from "@/lib/realtime";
 import { OFFLINE_GRACE_MS, submitReading, type ReportChoice } from "@/lib/reading";
-import { ALL_BOOKS_ID } from "@/lib/rules";
+import { ALL_BOOKS_ID, parseBookLogs, toPages, WEEK_DAYS } from "@/lib/rules";
 import { verifyQuickToken } from "@/lib/token";
 
 export async function POST(req: Request) {
@@ -20,7 +20,7 @@ export async function POST(req: Request) {
     // Eski telefonların "Tüm eserler" satırı: seçim tüm eserlere uygulanır
     const allRow = body.bookId === ALL_BOOKS_ID && !!bookChoice;
     const choice: ReportChoice = allRow ? (bookChoice === "read" ? "all" : bookChoice!) : body.choice;
-    const { log, rules } = await submitReading(
+    const res = await submitReading(
       t.userId,
       t.groupId,
       {
@@ -32,9 +32,18 @@ export async function POST(req: Request) {
       },
       t.dayKey,
     );
+    const { log, rules } = res;
     await publish(t.groupId, { type: "refresh", reason: "day" });
     // Kart güncellensin: eser bazında okunan sayfa, kefaret ve grubun günlük durumu (üstteki çubuk)
     const day = await dayCounts(t.groupId, t.dayKey, t.userId).catch(() => null);
+    // Haftalık grupta hesap gününden önce sabit kart bugünün okumasını gösterir: günlük hedefler ve bugün eklenen miktar
+    const today = "day" in res && res.day?.books ? res.day.books : null;
+    if (today && log) {
+      const logged = parseBookLogs(log.books);
+      const books = logged.map((b, i) => ({ id: b.id, title: b.title, target: Math.round(b.target / WEEK_DAYS), min: Math.round(b.min / WEEK_DAYS), pages: today[i]?.pages ?? null, ...(b.bab ? { bab: true } : {}) }));
+      const sum = books.reduce((s, b) => s + toPages(b.pages ?? 0, b.bab), 0);
+      return Response.json({ ok: true, pages: sum, required: rules.daily.target, unit: rules.readUnit, books: [...books, ...(allRow ? [{ id: ALL_BOOKS_ID, pages: books.every((b) => b.pages == null) ? null : sum }] : [])], kefaret: 0, ...(day ? { day } : {}) });
+    }
     return Response.json({ ok: true, pages: log?.pages ?? 0, required: rules.targetPages, unit: rules.readUnit, books: [...((log?.books as { id: string; pages: number | null }[] | null) ?? []), ...(allRow && log ? [{ id: ALL_BOOKS_ID, pages: log.pages }] : [])], kefaret: log?.kefaret ?? 0, ...(day ? { day } : {}) });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 400 });
