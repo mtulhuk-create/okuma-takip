@@ -45,9 +45,9 @@ export function JoinView({ groupId }: { groupId: string }) {
       </View>
       {group.description && <Body>{group.description}</Body>}
       {hasTeams ? (
-        group.teams.map((t) => <GroupRules key={t.id} rules={t} startMinute={group.startMinute} deadlineMinute={group.deadlineMinute} title={`${t.name} ekibi`} />)
+        group.teams.map((t) => <GroupRules key={t.id} rules={t} startMinute={group.startMinute} deadlineMinute={group.deadlineMinute} periodType={group.periodType} weekDay={group.weekDay} title={`${t.name} ekibi`} />)
       ) : (
-        <GroupRules rules={group} startMinute={group.startMinute} deadlineMinute={group.deadlineMinute} chatPolicy={group.chatPolicy} />
+        <GroupRules rules={group} startMinute={group.startMinute} deadlineMinute={group.deadlineMinute} periodType={group.periodType} weekDay={group.weekDay} chatPolicy={group.chatPolicy} />
       )}
       <Card>
         {invite ? (

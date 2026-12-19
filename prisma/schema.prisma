@@ -56,6 +56,11 @@ enum ChatPolicy {
 }
 
 /// Okuma hesabı: sayfa ya da süre (dakika; 15'in katları)
+enum PeriodType {
+  DAILY
+  WEEKLY
+}
+
 enum ReadUnit {
   PAGES
   MINUTES
@@ -156,6 +161,8 @@ model Group {
   startMinute    Int         @default(0) // yeni okuma gününün başlangıcı
   deadlineMinute Int         @default(1439) // son bildirim saati
   reminderHours  Int         @default(2) // son saatten kaç saat önce uyarı
+  periodType     PeriodType  @default(DAILY) // hesap dönemi: günlük ya da haftalık
+  weekDay        Int         @default(5) // haftalık hesap günü (0 = Pazar … 6 = Cumartesi)
   tzOffset       Int         @default(180) // dakika, Türkiye = UTC+3
   chatPolicy     ChatPolicy  @default(ALL)
   dueOffsetDays  Int         @default(0) // varsayılan ödeme vadesi: ay sonundan kaç gün önce (-) / sonra (+)

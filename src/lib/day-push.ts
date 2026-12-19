@@ -3,7 +3,7 @@ import type { Group, Team } from "@prisma/client";
 import { getDb } from "./db";
 import { notifyEach, type PushMessage } from "./notify";
 import { formatAmount, rulesFor } from "./rules";
-import { formatDayLong, minuteToTime, type Period } from "./schedule";
+import { DAY_NAMES, formatDayLong, formatWeekRange, isWeekly, minuteToTime, type Period } from "./schedule";
 import { signQuickToken } from "./token";
 
 /** Bildirimdeki hızlı butonlar (uygulamayı açmadan bildirim). Tarayıcı izin verdiği kadarını gösterir. */
@@ -22,8 +22,10 @@ export async function dayCardPush(g: G, m: M, period: Period, opts: { done: numb
   const token = await signQuickToken(m.userId, g.id, period.dayKey, period.deadline);
   const books = r.books.length > 1 ? ` · ${r.books.length} eser` : r.books[0]?.title && r.books[0].title !== "Günlük okuma" ? ` · ${r.books[0].title}` : "";
   return {
-    title: `${opts.prefix ?? "📖"} ${g.name} · ${formatDayLong(period.dayKey)}`,
-    body: `Hedef ${formatAmount(r.targetPages, r.readUnit)} (alt sınır ${formatAmount(r.minPages, r.readUnit)})${books}\n${opts.done}/${opts.total} kişi okudu · son bildirim ${minuteToTime(g.deadlineMinute)}`,
+    title: `${opts.prefix ?? "📖"} ${g.name} · ${isWeekly(g) ? `Haftalık · ${formatWeekRange(period.dayKey)}` : formatDayLong(period.dayKey)}`,
+    body: isWeekly(g)
+      ? `Haftalık hedef ${formatAmount(r.targetPages, r.readUnit)} (günde ${formatAmount(r.daily.target, r.readUnit)})${books}\n${opts.done}/${opts.total} kişi tamamladı · hesap ${DAY_NAMES[g.weekDay]} ${minuteToTime(g.deadlineMinute)}`
+      : `Hedef ${formatAmount(r.targetPages, r.readUnit)} (alt sınır ${formatAmount(r.minPages, r.readUnit)})${books}\n${opts.done}/${opts.total} kişi okudu · son bildirim ${minuteToTime(g.deadlineMinute)}`,
     tag: `day-${g.id}-${period.dayKey}`,
     renotify: opts.renotify,
     url: `/bildir/${g.id}?t=${encodeURIComponent(token)}`,

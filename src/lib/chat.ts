@@ -10,7 +10,7 @@ import { dueView } from "./due-view";
 import { mediaEnabled, mediaView } from "./media";
 import { pushLater } from "./fcm";
 import { publish } from "./realtime";
-import { MIN, currentPeriod, defaultDueAt, openPeriod } from "./schedule";
+import { MIN, currentPeriod, defaultDueAt, isWeekly, openPeriod } from "./schedule";
 
 const PAGE = 40;
 const publicUser = { select: { id: true, name: true, accountName: true, imageUrl: true } } as const;
@@ -24,7 +24,8 @@ export async function ensureDayCard(group: Group, now = new Date()) {
   const key = `${group.id}:${p.dayKey}`;
   if (ensured.has(key)) return false;
   const res = await getDb().message.createMany({
-    data: [{ groupId: group.id, kind: "DAY", dayKey: p.dayKey, createdAt: p.start }],
+    // Haftalık kart sohbette haftanın başına (7 gün geriye) gömülmesin: eklendiği an
+    data: [{ groupId: group.id, kind: "DAY", dayKey: p.dayKey, createdAt: isWeekly(group) && now > p.start ? now : p.start }],
     skipDuplicates: true,
   });
   if (ensured.size > 5000) ensured.clear();

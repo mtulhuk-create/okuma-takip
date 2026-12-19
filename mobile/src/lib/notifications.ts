@@ -31,6 +31,8 @@ type Schedule = {
     reminderHours: number;
     eligibleFrom: string;
     periods: { dayKey: string; start: string; deadline: string; reported: boolean; token: string }[];
+    /** Haftalık grup (eski sunucuda yok): her gün günlük hedef hatırlatması, metni sunucu hazırlar */
+    weekly?: { weekDay: number; deadline: string; daily: number; pagesSoFar: number; reminders: { id: string; at: string; title: string; body: string }[] };
   }[];
 };
 
@@ -99,8 +101,8 @@ const dayText = (dayKey: string) => `${Number(dayKey.slice(8))} ${MONTHS[Number(
 function dayCardContent(g: Schedule["groups"][number], deadline: Date, dayKey: string) {
   const books = g.books && g.books.length > 1 ? ` · ${g.books.length} eser` : g.books?.[0] && g.books[0] !== "Günlük okuma" ? ` · ${g.books[0]}` : "";
   return {
-    title: `📖 ${g.name} · ${dayText(dayKey)}`,
-    body: `Hedef ${formatAmount(g.dailyPages, g.unit)}${g.minPages != null ? ` (alt sınır ${formatAmount(g.minPages, g.unit)})` : ""}${books}\nSon bildirim ${hhmm(deadline)} · butonlarla hemen bildir`,
+    title: g.weekly ? `📖 ${g.name} · haftalık · ${dayText(dayKey)} hesap` : `📖 ${g.name} · ${dayText(dayKey)}`,
+    body: `${g.weekly ? "Haftalık hedef" : "Hedef"} ${formatAmount(g.dailyPages, g.unit)}${g.minPages != null ? ` (alt sınır ${formatAmount(g.minPages, g.unit)})` : ""}${books}\nSon bildirim ${hhmm(deadline)} · butonlarla hemen bildir`,
   };
 }
 
@@ -207,7 +209,7 @@ function dayCardPayload(g: Schedule["groups"][number], p: Schedule["groups"][num
     token: p.token,
     apiUrl: API_URL,
     title: entry?.name ?? g.name,
-    subtitle: `${dayText(p.dayKey)} · son bildirim ${hhmm(new Date(p.deadline))}`,
+    subtitle: g.weekly ? `Haftalık · ${dayText(p.dayKey)} ${hhmm(new Date(p.deadline))} hesap` : `${dayText(p.dayKey)} · son bildirim ${hhmm(new Date(p.deadline))}`,
     deadline: new Date(p.deadline).getTime(),
     done: card ? card.read.length + card.min.length : 0,
     total,
@@ -343,6 +345,12 @@ function buildPlan(data: Schedule, sticky: boolean, now: number, nagHours = 0): 
   const add = (identifier: string, t: number, content: Notifications.NotificationContentInput, channelId: string) =>
     out.push({ identifier, key: `${t}|${channelId}|${content.title}|${content.body}|${content.sticky ? 1 : 0}|${content.categoryIdentifier ?? ""}`, request: { identifier, content, trigger: at(t, channelId) } });
   for (const g of data.groups) {
+    // Haftalık grup: hafta boyunca her gün "günlük hedefin 10 sf · Cuma hesabına 3 gün kaldı · toplam 70 sf"
+    for (const r of g.weekly?.reminders ?? []) {
+      const t = new Date(r.at).getTime();
+      const p = g.periods[0];
+      if (t > now && p) add(r.id, t, { title: r.title, body: r.body, ...category, data: { token: p.token, groupId: g.groupId, dayKey: p.dayKey } satisfies ReportData }, "reminders");
+    }
     let countdownPeriods = 0;
     for (const p of g.periods) {
       const start = new Date(p.start).getTime();
@@ -352,7 +360,8 @@ function buildPlan(data: Schedule, sticky: boolean, now: number, nagHours = 0): 
       // Gün başlarken sabit gün kartı (yalnızca kilit ekranı kartı açıksa ve özel kart yoksa; yoksa gün başı bildirimi gelmez)
       if (start > now && sticky && !native) add(`day-${g.groupId}-${p.dayKey}`, start, { ...dayCardContent(g, deadline, p.dayKey), categoryIdentifier: REPORT_CATEGORY, data: { ...payload, sticky }, sticky, autoDismiss: false }, "today");
       const remindAt = deadline.getTime() - g.reminderHours * 3_600_000;
-      if (g.reminderHours > 0 && remindAt > now && remindAt >= start) {
+      // Haftalık grupta hesap günü hatırlatması günlük hatırlatmalarla (aşağıda) gelir
+      if (!g.weekly && g.reminderHours > 0 && remindAt > now && remindAt >= start) {
         add(
           `rem-${g.groupId}-${p.dayKey}`,
           remindAt,

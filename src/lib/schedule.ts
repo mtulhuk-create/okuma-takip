@@ -7,7 +7,14 @@ export type GroupSchedule = {
   deadlineMinute: number;
   tzOffset: number;
   reminderHours: number;
+  /** Haftalık grup: hesap tek bir günde (weekDay, 0 = Pazar) verilir; hafta bir önceki hesap gününün son saatinden başlar */
+  periodType?: string | null;
+  weekDay?: number | null;
 };
+
+export const isWeekly = (g: Pick<GroupSchedule, "periodType">) => g.periodType === "WEEKLY";
+/** Okuma döneminin gün sayısı: günlük 1, haftalık 7 */
+export const periodDays = (g: Pick<GroupSchedule, "periodType">) => (isWeekly(g) ? 7 : 1);
 
 export type Period = {
   dayKey: string;
@@ -40,7 +47,26 @@ export function periodLengthMinutes(g: Pick<GroupSchedule, "startMinute" | "dead
   return diff === 0 ? 1440 : diff;
 }
 
+/** Bir sonraki / önceki okuma döneminin anahtarı (haftalıkta 7 gün) */
+export function shiftPeriodKey(key: string, n: number, g: Pick<GroupSchedule, "periodType">) {
+  return shiftDayKey(key, n * periodDays(g));
+}
+
+/** Haftalık grupta verilen günü (dahil) izleyen ilk hesap günü; günlükte aynısı */
+export function alignKey(key: string, g: Pick<GroupSchedule, "periodType" | "weekDay">) {
+  if (!isWeekly(g)) return key;
+  const wd = new Date(utcMidnightFromKey(key)).getUTCDay();
+  return shiftDayKey(key, ((g.weekDay ?? 5) - wd + 7) % 7);
+}
+
+/** Haftalık dönem: hesap gününün son bildirim saatinde biter, 7 gün önce (önceki haftanın bitişinde) başlar */
+function weekPeriod(key: string, g: GroupSchedule): Period {
+  const deadlineMs = utcMidnightFromKey(key) + g.deadlineMinute * MIN - g.tzOffset * MIN;
+  return { dayKey: key, start: new Date(deadlineMs - 7 * DAY), deadline: new Date(deadlineMs), nextStart: new Date(deadlineMs) };
+}
+
 export function periodFor(dayKey: string, g: GroupSchedule): Period {
+  if (isWeekly(g)) return weekPeriod(dayKey, g);
   const startMs = utcMidnightFromKey(dayKey) + g.startMinute * MIN - g.tzOffset * MIN;
   const deadlineMs = startMs + periodLengthMinutes(g) * MIN;
   return {
@@ -53,6 +79,15 @@ export function periodFor(dayKey: string, g: GroupSchedule): Period {
 
 /** Şu anı içeren (başlamış) okuma günü. Son saat geçmiş olabilir. */
 export function currentPeriod(now: Date, g: GroupSchedule): Period {
+  if (isWeekly(g)) {
+    // Bugünden itibaren ilk hesap günü; o günün son saati geçtiyse bir sonraki hafta
+    const today = dayKeyFromUtcMidnight(Math.floor((now.getTime() + g.tzOffset * MIN) / DAY) * DAY);
+    let key = alignKey(today, g);
+    if (weekPeriod(key, g).deadline <= now) key = shiftDayKey(key, 7);
+    // Saat dilimi farkıyla bir önceki hafta hâlâ açıksa
+    const prev = shiftDayKey(key, -7);
+    return weekPeriod(weekPeriod(prev, g).deadline > now ? prev : key, g);
+  }
   const localMs = now.getTime() + g.tzOffset * MIN;
   const localMidnight = Math.floor(localMs / DAY) * DAY;
   const minuteOfDay = Math.floor((localMs - localMidnight) / MIN);
@@ -69,7 +104,7 @@ export function openPeriod(now: Date, g: GroupSchedule): Period | null {
 /** Son saati geçmiş en yeni okuma günü. */
 export function lastClosedPeriod(now: Date, g: GroupSchedule): Period {
   const p = currentPeriod(now, g);
-  return now >= p.deadline ? p : periodFor(shiftDayKey(p.dayKey, -1), g);
+  return now >= p.deadline ? p : periodFor(shiftPeriodKey(p.dayKey, -1, g), g);
 }
 
 export function minuteToTime(m: number) {
@@ -97,6 +132,22 @@ export function formatDateTime(date: Date, tzOffset = 180) {
 
 const DAYS_TR = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
 const MONTHS_TR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+
+export const DAY_NAMES = DAYS_TR;
+
+/** Haftalık dönemde hesap gününe kalan gün (bugün hesap günüyse 0) */
+export function daysLeftInWeek(now: Date, p: Period, tzOffset: number) {
+  const today = Math.floor((now.getTime() + tzOffset * MIN) / DAY);
+  return Math.max(0, Math.round(utcMidnightFromKey(p.dayKey) / DAY) - today);
+}
+
+/** Haftalık kart başlığı: "13 – 19 Aralık" (ay değişirse "28 Kasım – 4 Aralık") */
+export function formatWeekRange(key: string) {
+  const [y, m, d] = key.split("-").map(Number);
+  const s = new Date(Date.UTC(y, m - 1, d) - 6 * DAY);
+  const sm = s.getUTCMonth();
+  return sm === m - 1 ? `${s.getUTCDate()} – ${d} ${MONTHS_TR[m - 1]}` : `${s.getUTCDate()} ${MONTHS_TR[sm]} – ${d} ${MONTHS_TR[m - 1]}`;
+}
 
 /** "4 Kasım Çarşamba" */
 export function formatDayLong(dayKey: string) {

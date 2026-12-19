@@ -144,7 +144,7 @@ export function parseLinks(v: unknown): LinkInput[] {
  * Bir grupta bildirilen eser sayfalarını, kullanıcının "aynı eser" dediği diğer gruplara da yansıtır.
  * Diğer grupta hedef kadar sayılır (fazlası değil) ve oradaki kayıt yalnızca artırılır, hiç azaltılmaz.
  */
-export async function propagateLinkedBooks(userId: string, groupId: string, books: BookLog[], unit: ReadUnit = "PAGES") {
+export async function propagateLinkedBooks(userId: string, groupId: string, books: BookLog[], unit: ReadUnit = "PAGES", weekly = false) {
   const db = getDb();
   const read = books.filter((b) => (b.pages ?? 0) > 0);
   if (!read.length) return;
@@ -158,6 +158,8 @@ export async function propagateLinkedBooks(userId: string, groupId: string, book
   for (const [gid, items] of byGroup) {
     const member = await db.groupMember.findUnique({ where: { groupId_userId: { groupId: gid, userId } }, include: { group: { include: { teams: true } } } });
     if (!member || member.status !== "ACTIVE") continue;
+    // Günlük ↔ haftalık gruplar arasında aktarılmaz (haftalık toplam günlük okumayla karşılaştırılamaz)
+    if ((member.group.periodType === "WEEKLY") !== weekly) continue;
     const period = openPeriod(new Date(), member.group);
     if (!period) continue;
     const rules = rulesFor(member.group, member);

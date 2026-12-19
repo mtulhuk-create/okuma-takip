@@ -3,6 +3,7 @@ import { AlarmClock, AtSign, BookOpen, ChevronDown, Globe, Landmark, Lock, Penci
 import { useState } from "react";
 import { Pressable, Switch, Text, View } from "react-native";
 import { fonts, useColors } from "@/lib/theme";
+import { DAY_NAMES } from "@/lib/format";
 import { booksOf, formatAmount, isBabBook, toPages, type Group, type Rules } from "@/lib/types";
 import { TimeField } from "./pickers";
 import { RulesEditor } from "./rules-editor";
@@ -91,6 +92,10 @@ export function GroupForm({ group, onSubmit, submitting, submitLabel }: { group?
   const [startMinute, setStartMinute] = useState(group?.startMinute ?? 0);
   const [deadlineMinute, setDeadlineMinute] = useState(group?.deadlineMinute ?? 1439);
   const [reminderHours, setReminderHours] = useState(group?.reminderHours ?? 2);
+  // Hesap dönemi: günlük ya da haftalık (haftalıkta hesap tek günde, hedef günlük × 7)
+  const [periodType, setPeriodType] = useState<"DAILY" | "WEEKLY">(group?.periodType ?? "DAILY");
+  const [weekDay, setWeekDay] = useState(group?.weekDay ?? 5);
+  const weekly = periodType === "WEEKLY";
   const [iban, setIban] = useState(group?.iban ?? "");
   const [ibanName, setIbanName] = useState(group?.ibanName ?? "");
   const [dueOffset, setDueOffset] = useState(group?.dueOffsetDays ?? 0);
@@ -115,7 +120,7 @@ export function GroupForm({ group, onSubmit, submitting, submitLabel }: { group?
   };
   const edit = !!group;
   // Kaydedilmemiş değişiklik göstergesi
-  const snapshot = JSON.stringify([name, description, visibility, chatPolicy, shareProgress, rules, teamsEnabled, teams, startMinute, deadlineMinute, reminderHours, iban, ibanName, dueOffset, kickOnExpire, nameDisplay, badgesEnabled, streaksEnabled, framesEnabled, dayDetails]);
+  const snapshot = JSON.stringify([name, description, visibility, chatPolicy, shareProgress, rules, teamsEnabled, teams, startMinute, deadlineMinute, reminderHours, periodType, weekDay, iban, ibanName, dueOffset, kickOnExpire, nameDisplay, badgesEnabled, streaksEnabled, framesEnabled, dayDetails]);
   const [saved, setSaved] = useState(snapshot);
   const dirty = snapshot !== saved;
   const time = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
@@ -181,15 +186,47 @@ export function GroupForm({ group, onSubmit, submitting, submitLabel }: { group?
         icon={AlarmClock}
         title="Zamanlama"
         hint="Türkiye saati"
-        summary={`${time(startMinute)} – ${deadlineMinute <= startMinute ? "ertesi gün " : ""}${time(deadlineMinute)}${reminderHours ? ` · ${reminderHours} sa önce uyarı` : " · uyarı kapalı"}`}
+        summary={
+          weekly
+            ? `Haftalık · ${DAY_NAMES[weekDay]} ${time(deadlineMinute)}${reminderHours ? ` · her gün ${reminderHours} sa önce hatırlatma` : ""}`
+            : `${time(startMinute)} – ${deadlineMinute <= startMinute ? "ertesi gün " : ""}${time(deadlineMinute)}${reminderHours ? ` · ${reminderHours} sa önce uyarı` : " · uyarı kapalı"}`
+        }
         collapsible={edit}
       >
-        <Row>
-          <TimeField label="Gün başlar" minute={startMinute} onChange={setStartMinute} />
-          <TimeField label={deadlineMinute <= startMinute ? "Son bildirim (ertesi gün)" : "Son bildirim"} minute={deadlineMinute} onChange={setDeadlineMinute} />
-        </Row>
         <View>
-          <Muted style={{ marginBottom: 6 }}>Son saatten önce uyarı</Muted>
+          <Muted style={{ marginBottom: 6 }}>Hesap dönemi</Muted>
+          <Row gap={6}>
+            {(["DAILY", "WEEKLY"] as const).map((t) => (
+              <Pressable key={t} onPress={() => setPeriodType(t)} style={{ flex: 1, alignItems: "center", borderRadius: 10, borderWidth: 1, borderColor: periodType === t ? c.primary : c.border, backgroundColor: periodType === t ? c.primary : c.card, paddingVertical: 9 }}>
+                <Text style={{ fontFamily: fonts.semibold, fontSize: 13, color: periodType === t ? c.primaryForeground : c.foreground }}>{t === "DAILY" ? "Günlük" : "Haftalık"}</Text>
+              </Pressable>
+            ))}
+          </Row>
+        </View>
+        {weekly ? (
+          <>
+            <View>
+              <Muted style={{ marginBottom: 6 }}>Hesap günü</Muted>
+              <Row gap={4}>
+                {[1, 2, 3, 4, 5, 6, 0].map((d) => (
+                  <Pressable key={d} onPress={() => setWeekDay(d)} style={{ flex: 1, alignItems: "center", borderRadius: 8, borderWidth: 1, borderColor: weekDay === d ? c.primary : c.border, backgroundColor: weekDay === d ? c.primary : c.card, paddingVertical: 7 }}>
+                    <Text style={{ fontFamily: fonts.semibold, fontSize: 11, color: weekDay === d ? c.primaryForeground : c.foreground }}>{DAY_NAMES[d].slice(0, 3)}</Text>
+                  </Pressable>
+                ))}
+              </Row>
+            </View>
+            <Row>
+              <TimeField label={`Son bildirim (${DAY_NAMES[weekDay]})`} minute={deadlineMinute} onChange={setDeadlineMinute} />
+            </Row>
+          </>
+        ) : (
+          <Row>
+            <TimeField label="Gün başlar" minute={startMinute} onChange={setStartMinute} />
+            <TimeField label={deadlineMinute <= startMinute ? "Son bildirim (ertesi gün)" : "Son bildirim"} minute={deadlineMinute} onChange={setDeadlineMinute} />
+          </Row>
+        )}
+        <View>
+          <Muted style={{ marginBottom: 6 }}>{weekly ? "Her gün hatırlatma (son saatten önce)" : "Son saatten önce uyarı"}</Muted>
           <Row style={{ flexWrap: "wrap" }} gap={6}>
             {[0, 1, 2, 3, 6, 12].map((h) => (
               <Pressable key={h} onPress={() => setReminderHours(h)} style={{ borderRadius: 99, borderWidth: 1, borderColor: h === reminderHours ? c.primary : c.border, backgroundColor: h === reminderHours ? c.primary : c.card, paddingHorizontal: 12, paddingVertical: 6 }}>
@@ -198,10 +235,17 @@ export function GroupForm({ group, onSubmit, submitting, submitLabel }: { group?
             ))}
           </Row>
         </View>
-        <Muted>
-          Her gün {time(startMinute)}&apos;de başlar, {deadlineMinute <= startMinute ? "ertesi gün " : ""}
-          {time(deadlineMinute)}&apos;de kapanır.{reminderHours ? ` ${reminderHours} saat önce uyarı,` : ""} son 10 dakika kala son çağrı gelir.
-        </Muted>
+        {weekly ? (
+          <Muted>
+            Hafta her {DAY_NAMES[weekDay]} {time(deadlineMinute)}&apos;de kapanır ve yenisi başlar. Haftalık hedef günlük hedefin 7 katıdır; okunan sayfalar hafta boyunca haftalık karta eklenir. Her gün günlük hedef,
+            hesaba kalan gün ve haftalık toplam hatırlatılır. Kefaret, seri ve rozetler hafta hafta sayılır.
+          </Muted>
+        ) : (
+          <Muted>
+            Her gün {time(startMinute)}&apos;de başlar, {deadlineMinute <= startMinute ? "ertesi gün " : ""}
+            {time(deadlineMinute)}&apos;de kapanır.{reminderHours ? ` ${reminderHours} saat önce uyarı,` : ""} son 10 dakika kala son çağrı gelir.
+          </Muted>
+        )}
       </Section>
 
       <Section
@@ -332,6 +376,8 @@ export function GroupForm({ group, onSubmit, submitting, submitLabel }: { group?
             startTime: time(startMinute),
             deadlineTime: time(deadlineMinute),
             reminderHours,
+            periodType,
+            weekDay,
             iban,
             ibanName,
             dueOffsetDays: dueOffset,

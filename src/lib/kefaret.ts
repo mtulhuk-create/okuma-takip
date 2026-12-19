@@ -18,7 +18,7 @@ import { discountPenalties } from "./dues";
 import { shownName } from "./names";
 import { notifyUsers } from "./notify";
 import { formatAmount, kefaretDaily, kefaretStep, rulesFor, type ReadUnit } from "./rules";
-import { currentPeriod } from "./schedule";
+import { currentPeriod, isWeekly } from "./schedule";
 
 const OPEN_DUE = ["PENDING", "SUBMITTED", "OVERDUE"];
 export const MAX_DAYS = 120;
@@ -146,7 +146,10 @@ export async function startKefaret(groupId: string, adminId: string, discountPer
         [r.userId],
         {
           title: `📗 ${group.name}: kefaret okuması`,
-          body: `Cezana %${discountPercent} indirim (${r.discountTotal} TL) kazanabilirsin: ${r.days} gün, günde ${formatAmount(r.target + r.dailyExtra, r.unit, true)} oku. Gün kartındaki "Kefaret okuması" butonunu kullan; istemezsen normal okumaya devam edebilirsin.`,
+          // Haftalık grupta kefaret hafta hafta: hedef ve ek okuma haftalık
+          body: isWeekly(group)
+            ? `Cezana %${discountPercent} indirim (${r.discountTotal} TL) kazanabilirsin: ${r.days} hafta, haftada ${formatAmount(r.target + r.dailyExtra, r.unit, true)} oku. Haftalık karttaki "Kefaret okuması" butonunu kullan; istemezsen normal okumaya devam edebilirsin.`
+            : `Cezana %${discountPercent} indirim (${r.discountTotal} TL) kazanabilirsin: ${r.days} gün, günde ${formatAmount(r.target + r.dailyExtra, r.unit, true)} oku. Gün kartındaki "Kefaret okuması" butonunu kullan; istemezsen normal okumaya devam edebilirsin.`,
           url: `/gruplar/${groupId}`,
         },
         { inApp: true },

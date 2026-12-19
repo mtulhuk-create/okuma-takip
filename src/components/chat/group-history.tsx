@@ -8,7 +8,7 @@ import type { Tier } from "../tier";
 
 type Data = {
   limited: boolean;
-  rows: { user: { id: string; name: string; imageUrl: string | null }; me: boolean; start: string; cells: string; stats: Stats; streak?: { n: number; full: boolean } | null; tier?: Tier | null }[];
+  rows: { user: { id: string; name: string; imageUrl: string | null }; me: boolean; start: string; cells: string; stats: Stats; streak?: { n: number; full: boolean; w?: boolean } | null; tier?: Tier | null }[];
 };
 const LABELS: Record<Range, string> = { ...RANGE_LABELS, all: "Grup kurulduğundan beri" };
 

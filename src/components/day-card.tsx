@@ -6,8 +6,8 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { reportReading } from "@/app/actions";
 import type { DayCard as Card } from "@/lib/day";
 import { showCardNotice, useCardNotice } from "@/lib/card-notice";
-import { formatAmount, formatBookAmount } from "@/lib/rules";
-import { formatClock, formatDayLong } from "@/lib/schedule";
+import { formatAmount, formatBookAmount, toPages } from "@/lib/rules";
+import { DAY_NAMES, formatClock, formatDayLong, formatWeekRange } from "@/lib/schedule";
 import { AvatarStack } from "./avatar";
 import { EdgeNotches } from "./edge-notches";
 import { TIER_COLOR } from "./tier";
@@ -52,14 +52,14 @@ function ReportControls({ groupId, card, onDone, compact }: { groupId: string; c
   const [error, setError] = useState<string | null>(null);
   const me = card.me!;
 
-  function send(fields: Record<string, string>, key: string) {
+  function send(fields: Record<string, string>, key: string, toggle = true) {
     setBusy(key);
     setError(null);
     start(async () => {
       const fd = new FormData();
       fd.set("groupId", groupId);
       // Aynı butona tekrar basılırsa sunucu bildirimi geri alır (beklemeye döner)
-      fd.set("toggle", "1");
+      if (toggle) fd.set("toggle", "1");
       for (const [k, v] of Object.entries(fields)) fd.set(k, v);
       const res = await reportReading(null, fd);
       setBusy(null);
@@ -89,6 +89,10 @@ function ReportControls({ groupId, card, onDone, compact }: { groupId: string; c
 
   return (
     <div className={compact ? "space-y-1.5" : "space-y-2"} onClick={(e) => e.stopPropagation()}>
+      {card.weekly ? (
+        // Haftalık kart: eser eser okunan miktar − / + (5'er) ile girilir, "Kaydet" ile bildirilir
+        <WeeklyInput key={me.books.map((b) => `${b.id}:${b.pages}`).join(",")} card={card} busy={busy === "week"} disabled={pending} onSave={(v) => send({ choice: "pages", bookPages: JSON.stringify(v) }, "week", false)} />
+      ) : (
       <ul className="divide-y divide-border rounded-lg border border-border">
         {me.books.map((b) => {
           const st = bookState(b);
@@ -140,9 +144,10 @@ function ReportControls({ groupId, card, onDone, compact }: { groupId: string; c
           );
         })}
       </ul>
-      {plan && <KefaretOffer plan={plan} today={card.dayKey} dailyPages={me.target + plan.dailyExtra} unit={me.unit} markedToday={me.kefaret > 0} />}
+      )}
+      {plan && <KefaretOffer plan={plan} today={card.dayKey} dailyPages={me.target + plan.dailyExtra} unit={me.unit} markedToday={me.kefaret > 0} weekly={!!card.weekly} />}
       {/* Kısa etiketli seçim grubu; sayfa / ceza sağ üst çentiklerde */}
-      <div className="flex gap-2.5 px-1.5 pb-1.5 pt-1" role="group" aria-label="Bugünkü okumanı bildir">
+      <div className="flex gap-2.5 px-1.5 pb-1.5 pt-1" role="group" aria-label={card.weekly ? "Haftalık okumanı bildir" : "Bugünkü okumanı bildir"}>
         {plan && (
           <ChoiceButton
             className="bg-teal-600 text-white hover:bg-teal-700"
@@ -203,12 +208,85 @@ function ReportControls({ groupId, card, onDone, compact }: { groupId: string; c
   );
 }
 
+/** Haftalık girişte bir basışın adımı (eserin biriminde): 5 sayfa / 5 bab, saat hesabında 15 dakika */
+const weekStep = (unit: string) => (unit === "MINUTES" ? 15 : 5);
+
+/** Haftalık kart: eser eser − [miktar] + ile hafta boyunca okunanı girer; toplam ve günlük hedef hatırlatması */
+function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boolean; disabled: boolean; onSave: (v: Record<string, number>) => void }) {
+  const me = card.me!;
+  const w = card.weekly!;
+  const [vals, setVals] = useState<Record<string, number>>(() => Object.fromEntries(me.books.map((b) => [b.id, b.pages ?? 0])));
+  const step = weekStep(me.unit);
+  const total = me.books.reduce((s, b) => s + toPages(vals[b.id] ?? 0, b.bab), 0);
+  const dirty = me.pages == null || me.books.some((b) => (vals[b.id] ?? 0) !== (b.pages ?? 0));
+  const pct = me.target ? Math.min(100, Math.round((total / me.target) * 100)) : 0;
+  const set = (id: string, v: number) => setVals((o) => ({ ...o, [id]: Math.max(0, Math.round(v)) }));
+  return (
+    <div className="space-y-1.5 rounded-lg border border-border p-2">
+      <p className="text-[10.5px] leading-tight text-muted-foreground">
+        Günlük hedef <b className="text-foreground">{formatAmount(w.daily, me.unit)}</b> · haftalık <b className="text-foreground">{formatAmount(me.target, me.unit)}</b> ·{" "}
+        {w.daysLeft === 0 ? <b className="text-rose-600 dark:text-rose-400">hesap bugün</b> : <>{DAY_NAMES[w.weekDay]} hesabına <b className="text-foreground">{w.daysLeft} gün</b></>}
+      </p>
+      <ul className="space-y-1">
+        {me.books.map((b) => {
+          const v = vals[b.id] ?? 0;
+          return (
+            <li key={b.id} className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[12.5px] font-semibold leading-snug">{b.title}</p>
+                <p className="text-[10px] leading-tight text-muted-foreground">
+                  Hedef {formatBookAmount(b.target, me.unit, b.bab)} · alt sınır {formatBookAmount(b.min, me.unit, b.bab)}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <button type="button" aria-label={`${b.title}: ${step} azalt`} disabled={disabled || v <= 0} onClick={() => set(b.id, v - step)} className={`flex size-7 items-center justify-center rounded-md border border-border text-base font-bold disabled:opacity-40 ${press}`}>
+                  −
+                </button>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  value={v}
+                  onChange={(e) => set(b.id, Number(e.target.value) || 0)}
+                  aria-label={`${b.title} okunan`}
+                  className="h-7 w-12 rounded-md border border-border bg-background text-center text-[13px] font-bold tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+                />
+                <button type="button" aria-label={`${b.title}: ${step} artır`} disabled={disabled} onClick={() => set(b.id, v + step)} className={`flex size-7 items-center justify-center rounded-md border border-primary/50 text-base font-bold text-primary disabled:opacity-40 ${press}`}>
+                  +
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="flex items-center gap-2">
+        <span className="flex h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+          <span className={`block h-full ${total >= me.target ? "bg-emerald-500" : total >= me.min ? "bg-amber-500" : "bg-primary"}`} style={{ width: `${pct}%` }} />
+        </span>
+        <span className="shrink-0 text-[10.5px] tabular-nums text-muted-foreground">
+          <b className="text-foreground">{formatAmount(total, me.unit)}</b> / {formatAmount(me.target, me.unit)}
+        </span>
+        <button
+          type="button"
+          disabled={disabled || !dirty}
+          onClick={() => onSave(vals)}
+          className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-primary px-2.5 text-[11px] font-bold text-primary-foreground disabled:opacity-50 ${press}`}
+        >
+          {busy ? <Spinner /> : <Check className="size-3.5" />}
+          Kaydet
+        </button>
+      </div>
+    </div>
+  );
+}
+
 const MONTHS_SHORT = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
 const shortDay = (k: string) => `${Number(k.slice(8))} ${MONTHS_SHORT[Number(k.slice(5, 7)) - 1]}`;
 const addDay = (k: string, n: number) => new Date(Date.parse(k) + n * 86_400_000).toISOString().slice(0, 10);
 
 /** Yöneticinin kefaret teklifi: kaç gün, ne kadar silinecek, ne kadarı silindi ve son günlerde kefaret yapılıp yapılmadığı */
-function KefaretOffer({ plan, today, dailyPages, unit, markedToday }: { plan: NonNullable<NonNullable<Card["me"]>["plan"]>; today: string; dailyPages: number; unit?: "PAGES" | "MINUTES"; markedToday: boolean }) {
+function KefaretOffer({ plan, today, dailyPages, unit, markedToday, weekly }: { plan: NonNullable<NonNullable<Card["me"]>["plan"]>; today: string; dailyPages: number; unit?: "PAGES" | "MINUTES"; markedToday: boolean; weekly?: boolean }) {
+  const word = weekly ? "hafta" : "gün";
   const perDay = Math.round(plan.discountTotal / plan.days);
   const used = new Set(plan.usedDays ?? []);
   if (markedToday) used.add(today);
@@ -230,7 +308,7 @@ function KefaretOffer({ plan, today, dailyPages, unit, markedToday }: { plan: No
         </span>
         <span className="tabular-nums">
           {plan.doneDays}
-          {markedToday && <span className="opacity-70">+1</span>}/{plan.days} gün
+          {markedToday && <span className="opacity-70">+1</span>}/{plan.days} {word}
         </span>
       </div>
       <div className="flex items-center gap-2">
@@ -240,12 +318,12 @@ function KefaretOffer({ plan, today, dailyPages, unit, markedToday }: { plan: No
         </span>
         <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">
           <b className="text-foreground">{plan.earned}</b>/{plan.discountTotal} TL silindi
-          {markedToday && <span className="text-teal-700 dark:text-teal-400"> · bugün +{perDay} TL</span>}
+          {markedToday && <span className="text-teal-700 dark:text-teal-400"> · {weekly ? "bu hafta" : "bugün"} +{perDay} TL</span>}
         </span>
       </div>
       <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
         <span className="min-w-0 flex-1 truncate">
-          Günde <b className="text-foreground">{formatAmount(dailyPages, unit)}</b> · gün başı <b className="text-foreground">{perDay} TL</b> · kalan {Math.max(0, plan.discountTotal - plan.earned)} TL
+          {weekly ? "Haftada" : "Günde"} <b className="text-foreground">{formatAmount(dailyPages, unit)}</b> · {word} başı <b className="text-foreground">{perDay} TL</b> · kalan {Math.max(0, plan.discountTotal - plan.earned)} TL
         </span>
         <span className="flex shrink-0 gap-[3px]" aria-label="Son günlerde kefaret">
           {recent.map((k) => (
@@ -452,10 +530,10 @@ function chipCapacity(row: number, count: number) {
 }
 
 /** İsmin sağ üst köşesinde hafif eğik alev; içinde küçük gün sayısı (tam seri yeşil). big: sohbette ismin yanında, bir tık büyük */
-export function StreakFlame({ s, className = "absolute -right-1.5 -top-2 rotate-12", big }: { s: { n: number; full: boolean } | null | undefined; className?: string; big?: boolean }) {
+export function StreakFlame({ s, className = "absolute -right-1.5 -top-2 rotate-12", big }: { s: { n: number; full: boolean; w?: boolean } | null | undefined; className?: string; big?: boolean }) {
   if (!s || s.n < 3) return null;
   return (
-    <span className={`pointer-events-none flex shrink-0 items-center justify-center ${big ? "size-5" : "size-4"} ${className}`} title={`${s.n} gün ${s.full ? "tam seri" : "seri"}`}>
+    <span className={`pointer-events-none flex shrink-0 items-center justify-center ${big ? "size-5" : "size-4"} ${className}`} title={`${s.n} ${s.w ? "hafta" : "gün"} ${s.full ? "tam seri" : "seri"}`}>
       <Flame className={`absolute ${big ? "size-5" : "size-4"} ${s.full ? "text-emerald-500" : "text-orange-500"}`} fill="currentColor" strokeWidth={1.5} />
       <span className={`relative font-bold leading-none text-white ${big ? "top-[2.5px] text-[8px]" : "top-[2px] text-[6.5px]"}`}>{s.n}</span>
     </span>
@@ -547,6 +625,9 @@ function CategoryChips({ card, interactive }: { card: Card; interactive?: boolea
   );
 }
 
+/** Kart başlığı: günlükte "4 Kasım Çarşamba", haftalıkta "13 – 19 Aralık" */
+const cardTitle = (card: Card) => (card.weekly ? formatWeekRange(card.dayKey) : formatDayLong(card.dayKey));
+
 /** Sohbetin ortasında duran gün kartı */
 export function DayCardFull({ card, groupId, onReported }: { card: Card; groupId: string; onReported?: () => void }) {
   const urgent = useLastMinute(card.deadline, card.open);
@@ -556,8 +637,8 @@ export function DayCardFull({ card, groupId, onReported }: { card: Card; groupId
       <TopTab card={card} groupId={groupId} />
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[10px] font-bold uppercase leading-tight tracking-wider text-primary">Okuma günü</p>
-          <h3 className="truncate font-serif text-[15px] font-bold leading-snug">{formatDayLong(card.dayKey)}</h3>
+          <p className="text-[10px] font-bold uppercase leading-tight tracking-wider text-primary">{card.weekly ? "Haftalık kart" : "Okuma günü"}</p>
+          <h3 className="truncate font-serif text-[15px] font-bold leading-snug">{cardTitle(card)}</h3>
         </div>
         <DeadlinePill card={card} withClock />
       </div>
@@ -569,7 +650,7 @@ export function DayCardFull({ card, groupId, onReported }: { card: Card; groupId
             <p className="text-[11px] text-muted-foreground">
               {card.me.teamName && <b className="text-foreground">{card.me.teamName} ekibi</b>}
               {card.me.teamName && !card.me.eligible && " · "}
-              {!card.me.eligible && "bugün katıldığın için ceza yazılmaz"}
+              {!card.me.eligible && (card.weekly ? "bu hafta katıldığın için ceza yazılmaz" : "bugün katıldığın için ceza yazılmaz")}
             </p>
           )}
           <ReportControls groupId={groupId} card={card} onDone={onReported} />
@@ -598,7 +679,7 @@ export function DayCardMini({ card, groupId, groupName }: { card: Card; groupId:
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="truncate font-serif text-[15px] font-bold leading-snug">{groupName}</p>
-          <p className="text-[11px] leading-tight text-muted-foreground">{formatDayLong(card.dayKey)}</p>
+          <p className="text-[11px] leading-tight text-muted-foreground">{card.weekly ? `Haftalık · ${cardTitle(card)}` : formatDayLong(card.dayKey)}</p>
         </div>
         <DeadlinePill card={card} />
       </div>
@@ -660,7 +741,7 @@ export function DayShortcut({ card, groupId, onJump, onReported }: { card: Card;
           <BookOpen className="size-3.5" />
         </span>
         <span className="min-w-0 leading-tight">
-          <span className="block truncate text-xs font-bold">{formatDayLong(card.dayKey)}</span>
+          <span className="block truncate text-xs font-bold">{card.weekly ? `Hafta · ${cardTitle(card)}` : formatDayLong(card.dayKey)}</span>
           <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
             {card.open ? <Countdown to={card.deadline} className="font-semibold" /> : "Kapandı"}
             <span>·</span>

@@ -1,13 +1,13 @@
 import { router } from "expo-router";
 import { BookHeart, BookOpen, Flame, Check, CheckCheck, ChevronRight, Clock, CloudOff, Link2, Lock, Snail, Sparkles, X, type LucideIcon } from "lucide-react-native";
 import { memo, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, Text, View, Platform, Vibration, Animated, useColorScheme, type StyleProp, type ViewStyle } from "react-native";
+import { ActivityIndicator, Pressable, Text, TextInput, View, Platform, Vibration, Animated, useColorScheme, type StyleProp, type ViewStyle } from "react-native";
 import { useAction } from "@/lib/api";
 import { useOfflineQueue } from "@/lib/offline";
-import { formatDayLong, formatClock } from "@/lib/format";
+import { DAY_NAMES, formatDayLong, formatClock, formatWeekRange } from "@/lib/format";
 import { fonts, KEFARET, radius, STATE, useColors } from "@/lib/theme";
 import { NOTICE_MS, useCardNotice } from "@/lib/card-notice";
-import { formatAmount, type BadgeTag, type DayCard as Card, type ReadUnit, formatBookAmount } from "@/lib/types";
+import { formatAmount, toPages, type BadgeTag, type DayCard as Card, type ReadUnit, formatBookAmount } from "@/lib/types";
 import { Countdown } from "./countdown";
 import { Avatar, EdgeNotches, Row, TIER_COLORS } from "./ui";
 
@@ -64,7 +64,8 @@ export function ReportControls({ groupId, card, compact, onDone }: { groupId: st
   const busy = (key: string) => action.isPending && action.variables?.body?.key === key;
   // toggle: aynı butona tekrar basılırsa bildirim geri alınır (beklemeye döner)
   // dayKey: internet yoksa işlem bu güne ait olarak sıraya alınır
-  const send = (body: Record<string, unknown>, key: string) => tap() || action.mutate({ name: "reportReading", body: { groupId, dayKey: card.dayKey, ...body, key, toggle: "1" } }, { onSuccess: () => onDone?.() });
+  const send = (body: Record<string, unknown>, key: string, toggle = true) =>
+    tap() || action.mutate({ name: "reportReading", body: { groupId, dayKey: card.dayKey, ...body, key, ...(toggle ? { toggle: "1" } : {}) } }, { onSuccess: () => onDone?.() });
   const BTNS: { key: BookChoice; Icon: LucideIcon; color: string }[] = [
     { key: "read", Icon: CheckCheck, color: STATE.read },
     { key: "min", Icon: Check, color: STATE.min },
@@ -101,6 +102,10 @@ export function ReportControls({ groupId, card, compact, onDone }: { groupId: st
   ];
   return (
     <View style={{ gap: compact ? 6 : 8 }}>
+      {card.weekly ? (
+        // Haftalık kart: eser eser okunan miktar − / + (5'er) ile girilir, "Kaydet" ile bildirilir
+        <WeeklyInput key={me.books.map((b) => `${b.id}:${b.pages}`).join(",")} card={card} busy={busy("week")} disabled={action.isPending} onSave={(v) => send({ choice: "pages", bookPages: JSON.stringify(v) }, "week", false)} />
+      ) : (
       <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 10 }}>
         {me.books.map((b, i) => {
           const st = bookState(b);
@@ -155,7 +160,8 @@ export function ReportControls({ groupId, card, compact, onDone }: { groupId: st
           );
         })}
       </View>
-      {plan && <KefaretOffer plan={plan} today={card.dayKey} dailyPages={me.target + plan.dailyExtra} unit={me.unit} markedToday={!!me.kefaret} />}
+      )}
+      {plan && <KefaretOffer plan={plan} today={card.dayKey} dailyPages={me.target + plan.dailyExtra} unit={me.unit} markedToday={!!me.kefaret} weekly={!!card.weekly} />}
       {/* Butonlar arası daha geniş, butonlar bir tık dar */}
       <Row gap={10} style={{ paddingTop: 4, paddingBottom: 5, paddingHorizontal: 6 }}>
         {bottom.map((b) => {
@@ -207,11 +213,91 @@ export function ReportControls({ groupId, card, compact, onDone }: { groupId: st
   );
 }
 
+/** Haftalık girişte bir basışın adımı (eserin biriminde): 5 sayfa / 5 bab, saat hesabında 15 dakika */
+const weekStep = (unit?: ReadUnit) => (unit === "MINUTES" ? 15 : 5);
+
+/** Haftalık kart: eser eser − [miktar] + ile hafta boyunca okunanı girer; toplam ve günlük hedef hatırlatması */
+function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boolean; disabled: boolean; onSave: (v: Record<string, number>) => void }) {
+  const c = useColors();
+  const me = card.me!;
+  const w = card.weekly!;
+  const [vals, setVals] = useState<Record<string, number>>(() => Object.fromEntries(me.books.map((b) => [b.id, b.pages ?? 0])));
+  const step = weekStep(me.unit);
+  const total = me.books.reduce((s, b) => s + toPages(vals[b.id] ?? 0, b.bab), 0);
+  const dirty = me.pages == null || me.books.some((b) => (vals[b.id] ?? 0) !== (b.pages ?? 0));
+  const pct = me.target ? Math.min(100, Math.round((total / me.target) * 100)) : 0;
+  const set = (id: string, v: number) => setVals((o) => ({ ...o, [id]: Math.max(0, Math.round(v)) }));
+  const small = { fontFamily: fonts.regular, fontSize: 10.5, color: c.mutedForeground } as const;
+  const strong = { fontFamily: fonts.bold, color: c.foreground } as const;
+  const stepBtn = (on: boolean) => ({ width: 32, height: 30, borderRadius: 7, borderWidth: 1, borderColor: on ? c.primary + "88" : c.border, backgroundColor: c.card, alignItems: "center", justifyContent: "center" }) as const;
+  return (
+    <View style={{ gap: 6, borderWidth: 1, borderColor: c.border, borderRadius: 10, padding: 8 }}>
+      <Text style={small}>
+        Günlük hedef <Text style={strong}>{formatAmount(w.daily, me.unit)}</Text> · haftalık <Text style={strong}>{formatAmount(me.target, me.unit)}</Text> ·{" "}
+        {w.daysLeft === 0 ? (
+          <Text style={{ fontFamily: fonts.bold, color: STATE.none }}>hesap bugün</Text>
+        ) : (
+          <Text>
+            {DAY_NAMES[w.weekDay]} hesabına <Text style={strong}>{w.daysLeft} gün</Text>
+          </Text>
+        )}
+      </Text>
+      {me.books.map((b) => {
+        const v = vals[b.id] ?? 0;
+        return (
+          <Row key={b.id} gap={6}>
+            <View style={{ flex: 1 }}>
+              <Text numberOfLines={1} style={{ fontFamily: fonts.semibold, fontSize: 13, color: c.foreground }}>
+                {b.title}
+              </Text>
+              <Text style={{ fontFamily: fonts.regular, fontSize: 10, color: c.mutedForeground }}>
+                Hedef {formatBookAmount(b.target, me.unit, b.bab)} · alt sınır {formatBookAmount(b.min, me.unit, b.bab)}
+              </Text>
+            </View>
+            <Pressable accessibilityLabel={`${b.title}: ${step} azalt`} disabled={disabled || v <= 0} onPress={() => set(b.id, v - step)} style={({ pressed }) => [stepBtn(false), { opacity: v <= 0 ? 0.4 : 1 }, pressFx(pressed)]}>
+              <Text style={{ fontFamily: fonts.bold, fontSize: 17, color: c.foreground }}>−</Text>
+            </Pressable>
+            <TextInput
+              value={String(v)}
+              onChangeText={(t) => set(b.id, Number(t.replace(/\D/g, "")) || 0)}
+              keyboardType="number-pad"
+              selectTextOnFocus
+              accessibilityLabel={`${b.title} okunan`}
+              style={{ width: 48, height: 30, paddingVertical: 0, borderWidth: 1, borderColor: c.border, borderRadius: 7, textAlign: "center", fontFamily: fonts.bold, fontSize: 14, color: c.foreground, backgroundColor: c.background }}
+            />
+            <Pressable accessibilityLabel={`${b.title}: ${step} artır`} disabled={disabled} onPress={() => set(b.id, v + step)} style={({ pressed }) => [stepBtn(true), pressFx(pressed)]}>
+              <Text style={{ fontFamily: fonts.bold, fontSize: 17, color: c.primary }}>+</Text>
+            </Pressable>
+          </Row>
+        );
+      })}
+      <Row gap={8}>
+        <View style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: c.muted, overflow: "hidden" }}>
+          <View style={{ width: `${pct}%`, height: "100%", backgroundColor: total >= me.target ? STATE.read : total >= me.min ? STATE.min : c.primary }} />
+        </View>
+        <Text style={small}>
+          <Text style={strong}>{formatAmount(total, me.unit)}</Text> / {formatAmount(me.target, me.unit)}
+        </Text>
+        <Pressable
+          accessibilityLabel="Haftalık okumayı kaydet"
+          disabled={disabled || !dirty}
+          onPress={() => onSave(vals)}
+          style={({ pressed }) => [{ height: 30, borderRadius: 7, paddingHorizontal: 12, backgroundColor: c.primary, flexDirection: "row", alignItems: "center", gap: 4, opacity: disabled || !dirty ? 0.5 : 1 }, pressFx(pressed)]}
+        >
+          {busy ? <ActivityIndicator size="small" color="#fff" /> : <Check size={14} color="#fff" />}
+          <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: "#fff" }}>Kaydet</Text>
+        </Pressable>
+      </Row>
+    </View>
+  );
+}
+
 const addDay = (k: string, n: number) => new Date(Date.parse(k) + n * 86_400_000).toISOString().slice(0, 10);
 
 /** Yöneticinin kefaret teklifi: kaç gün, ne kadar silinecek, ne kadarı silindi ve son günlerde kefaret yapılıp yapılmadığı */
-function KefaretOffer({ plan, today, dailyPages, unit, markedToday }: { plan: NonNullable<NonNullable<Card["me"]>["plan"]>; today: string; dailyPages: number; unit?: ReadUnit; markedToday: boolean }) {
+function KefaretOffer({ plan, today, dailyPages, unit, markedToday, weekly }: { plan: NonNullable<NonNullable<Card["me"]>["plan"]>; today: string; dailyPages: number; unit?: ReadUnit; markedToday: boolean; weekly?: boolean }) {
   const c = useColors();
+  const word = weekly ? "hafta" : "gün";
   const perDay = Math.round(plan.discountTotal / plan.days);
   const used = new Set(plan.usedDays ?? []);
   if (markedToday) used.add(today);
@@ -234,7 +320,7 @@ function KefaretOffer({ plan, today, dailyPages, unit, markedToday }: { plan: No
         </Text>
         <Text style={{ fontFamily: fonts.semibold, fontSize: 10.5, color: KEFARET }}>
           {plan.doneDays}
-          {markedToday ? "+1" : ""}/{plan.days} gün
+          {markedToday ? "+1" : ""}/{plan.days} {word}
         </Text>
       </Row>
       <Row gap={8}>
@@ -246,12 +332,12 @@ function KefaretOffer({ plan, today, dailyPages, unit, markedToday }: { plan: No
         </View>
         <Text style={small}>
           <Text style={strong}>{plan.earned}</Text>/{plan.discountTotal} TL silindi
-          {markedToday ? <Text style={{ color: KEFARET }}> · bugün +{perDay} TL</Text> : null}
+          {markedToday ? <Text style={{ color: KEFARET }}> · {weekly ? "bu hafta" : "bugün"} +{perDay} TL</Text> : null}
         </Text>
       </Row>
       <Row gap={8}>
         <Text numberOfLines={1} style={{ ...small, flex: 1 }}>
-          Günde <Text style={strong}>{formatAmount(dailyPages, unit)}</Text> · gün başı <Text style={strong}>{perDay} TL</Text> · kalan {Math.max(0, plan.discountTotal - plan.earned)} TL
+          {weekly ? "Haftada" : "Günde"} <Text style={strong}>{formatAmount(dailyPages, unit)}</Text> · {word} başı <Text style={strong}>{perDay} TL</Text> · kalan {Math.max(0, plan.discountTotal - plan.earned)} TL
         </Text>
         <Row gap={3}>
           {recent.map((k) => (
@@ -296,6 +382,9 @@ function Tappable({
 }
 
 /** Basılıyken küçülüp kararır (kısayol ve eser düğmeleri) */
+/** Kart başlığı: günlükte "4 Kasım Çarşamba", haftalıkta "13 – 19 Aralık" */
+const cardTitle = (card: Card) => (card.weekly ? formatWeekRange(card.dayKey) : formatDayLong(card.dayKey));
+
 const pressFx = (pressed: boolean) => (pressed ? { transform: [{ scale: 0.9 }], opacity: 0.7 } : null);
 
 /** Çevrimdışı kaydedilip henüz gönderilmemiş işlemler */
@@ -431,14 +520,14 @@ const SIMPLE_CATS: Cat[] = [
 ];
 
 /** İsmin sağ üst köşesinde hafif eğik alev; içinde küçük gün sayısı (tam seri yeşil). inline: ismin hemen sağında, dik */
-export function StreakFlame({ s, top = -9, right = -5, inline }: { s: { n: number; full: boolean } | null | undefined; top?: number; right?: number; inline?: boolean }) {
+export function StreakFlame({ s, top = -9, right = -5, inline }: { s: { n: number; full: boolean; w?: boolean } | null | undefined; top?: number; right?: number; inline?: boolean }) {
   if (!s || s.n < 3) return null;
   const color = s.full ? "#10b981" : "#f97316";
   // Sohbette: ismin hemen sağında, isimle aynı hizada, bir tık büyük
   if (inline)
     return (
       // Alev simgesinin solunda boşluk var: -4 ile isme yaklaştırılır; ağırlık merkezi ismin ortasına gelecek şekilde yerleşir
-      <View pointerEvents="none" accessibilityLabel={`${s.n} gün ${s.full ? "tam seri" : "seri"}`} style={{ width: 20, height: 16, marginLeft: -4, alignItems: "center", justifyContent: "center" }}>
+      <View pointerEvents="none" accessibilityLabel={`${s.n} ${s.w ? "hafta" : "gün"} ${s.full ? "tam seri" : "seri"}`} style={{ width: 20, height: 16, marginLeft: -4, alignItems: "center", justifyContent: "center" }}>
         <View style={{ position: "absolute", top: -3, width: 20, height: 20, alignItems: "center", justifyContent: "center" }}>
           <Flame size={20} color={color} fill={color} strokeWidth={1.5} />
           <Text style={{ position: "absolute", top: 7, fontFamily: fonts.bold, fontSize: 8, lineHeight: 10, includeFontPadding: false, color: "#fff" }}>{s.n}</Text>
@@ -628,9 +717,9 @@ export const DayCardFull = memo(function DayCardFull({ card, groupId, onReported
       <TopTab card={card} groupId={groupId} />
       <Row style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
         <View style={{ flex: 1 }}>
-          <Text style={{ fontFamily: fonts.bold, fontSize: 9, letterSpacing: 1, color: c.primary }}>OKUMA GÜNÜ</Text>
+          <Text style={{ fontFamily: fonts.bold, fontSize: 9, letterSpacing: 1, color: c.primary }}>{card.weekly ? "HAFTALIK KART" : "OKUMA GÜNÜ"}</Text>
           <Text numberOfLines={1} style={{ fontFamily: fonts.serif, fontSize: 15, color: c.foreground }}>
-            {formatDayLong(card.dayKey)}
+            {cardTitle(card)}
           </Text>
         </View>
         <DeadlinePill card={card} withClock />
@@ -643,7 +732,7 @@ export const DayCardFull = memo(function DayCardFull({ card, groupId, onReported
             <Text style={{ fontFamily: fonts.regular, fontSize: 11, color: c.mutedForeground }}>
               {card.me.teamName ? <Text style={{ fontFamily: fonts.semibold, color: c.foreground }}>{card.me.teamName} ekibi</Text> : null}
               {card.me.teamName && !card.me.eligible ? " · " : ""}
-              {!card.me.eligible ? "bugün katıldığın için ceza yazılmaz" : ""}
+              {!card.me.eligible ? card.weekly ? "bu hafta katıldığın için ceza yazılmaz" : "bugün katıldığın için ceza yazılmaz" : ""}
             </Text>
           )}
           <ReportControls groupId={groupId} card={card} onDone={onReported} />
@@ -669,7 +758,7 @@ export function DayCardMini({ card, groupId, groupName }: { card: Card; groupId:
           <Text numberOfLines={1} style={{ fontFamily: fonts.serif, fontSize: 15, color: c.foreground }}>
             {groupName}
           </Text>
-          <Text style={{ fontFamily: fonts.regular, fontSize: 11, color: c.mutedForeground }}>{formatDayLong(card.dayKey)}</Text>
+          <Text style={{ fontFamily: fonts.regular, fontSize: 11, color: c.mutedForeground }}>{card.weekly ? `Haftalık · ${cardTitle(card)}` : formatDayLong(card.dayKey)}</Text>
         </View>
         <DeadlinePill card={card} />
       </Row>
@@ -682,7 +771,7 @@ export function DayCardMini({ card, groupId, groupName }: { card: Card; groupId:
       </Row>
       {card.open && card.me && (
         <>
-          {!card.me.eligible && <Text style={{ fontFamily: fonts.regular, fontSize: 11, color: c.mutedForeground }}>Bugün katıldığın için ceza yazılmaz</Text>}
+          {!card.me.eligible && <Text style={{ fontFamily: fonts.regular, fontSize: 11, color: c.mutedForeground }}>{card.weekly ? "Bu hafta katıldığın için ceza yazılmaz" : "Bugün katıldığın için ceza yazılmaz"}</Text>}
           <ReportControls groupId={groupId} card={card} compact />
         </>
       )}
@@ -716,7 +805,7 @@ export function DayShortcut({ card, groupId, onJump, onReported }: { card: Card;
         </View>
         <View style={{ flex: 1 }}>
           <Text numberOfLines={1} style={{ fontFamily: fonts.bold, fontSize: 11.5, lineHeight: 15, includeFontPadding: false, color: c.foreground }}>
-            {formatDayLong(card.dayKey)}
+            {card.weekly ? `Hafta · ${cardTitle(card)}` : formatDayLong(card.dayKey)}
           </Text>
           <Row gap={4}>
             {card.open ? <Countdown to={card.deadline} style={{ fontSize: 10.5, lineHeight: 14, includeFontPadding: false }} /> : <Text style={{ fontFamily: fonts.regular, fontSize: 10.5, lineHeight: 14, includeFontPadding: false, color: c.mutedForeground }}>Kapandı</Text>}
