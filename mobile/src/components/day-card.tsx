@@ -109,7 +109,7 @@ export function ReportControls({ groupId, card, compact, onDone }: { groupId: st
     <View style={{ gap: compact ? 6 : 8 }}>
       {card.weekly ? (
         // Haftalık kart: eser eser okunan miktar − / + (5'er) ile girilir, son dokunuştan kısa süre sonra kendiliğinden kaydedilir
-        <WeeklyInput key={me.books.map((b) => `${b.id}:${b.pages}`).join(",")} card={card} busy={busy("week")} disabled={action.isPending} onSave={(v) => send({ choice: "pages", bookPages: JSON.stringify(v) }, "week", false)} />
+        <WeeklyInput card={card} busy={busy("week")} saving={action.isPending} onSave={(v) => send({ choice: "pages", bookPages: JSON.stringify(v) }, "week", false)} />
       ) : (
       <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 10 }}>
         {me.books.map((b, i) => {
@@ -222,7 +222,7 @@ export function ReportControls({ groupId, card, compact, onDone }: { groupId: st
 const weekStep = (unit?: ReadUnit) => (unit === "MINUTES" ? 15 : 5);
 
 /** Haftalık kart: eser eser − [miktar] + ile hafta boyunca okunanı girer; toplam ve günlük hedef hatırlatması */
-function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boolean; disabled: boolean; onSave: (v: Record<string, number>) => void }) {
+function WeeklyInput({ card, busy, saving, onSave }: { card: Card; busy: boolean; saving: boolean; onSave: (v: Record<string, number>) => void }) {
   const c = useColors();
   const me = card.me!;
   const w = card.weekly!;
@@ -233,19 +233,35 @@ function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boole
   // Her eser kendi sınırıyla: bir eserin fazlası diğerinin yerine sayılmaz (sayılan = eserler hedefleriyle sınırlı)
   const counted = me.books.reduce((s, b) => s + toPages(Math.min(vals[b.id] ?? 0, b.target), b.bab), 0);
   const allTarget = me.books.every((b) => (vals[b.id] ?? 0) >= b.target);
-  // Yalnızca değer değiştiyse (ilk açılışta sıfırlar kaydedilmez)
-  const dirty = me.books.some((b) => (vals[b.id] ?? 0) !== (b.pages ?? 0));
+  // Sunucudaki değer ile ekrandaki: yalnızca değer değiştiyse kaydedilir (ilk açılışta sıfırlar kaydedilmez)
+  const server = me.books.map((b) => b.pages ?? 0).join(",");
+  const local = me.books.map((b) => vals[b.id] ?? 0).join(",");
+  const dirty = local !== server;
+  // Kayıt arka planda: butonlar hiç kilitlenmez. Sunucudan yeni değer gelince yalnızca bekleyen yerel değişiklik
+  // yoksa (ekrandaki son gönderilen / son alınan ise) alınır; kayıt sürerken basılanlar ezilmez.
+  const [synced, setSynced] = useState(server);
+  const [prevServer, setPrevServer] = useState(server);
+  if (server !== prevServer) {
+    setPrevServer(server);
+    if (local === synced) {
+      setVals(Object.fromEntries(me.books.map((b) => [b.id, b.pages ?? 0])));
+      setSynced(server);
+    }
+  }
   const set = (id: string, v: number) => setVals((o) => ({ ...o, [id]: Math.max(0, Math.round(v)) }));
-  // Kendiliğinden kayıt: art arda basışlar tek kayıt olsun diye son dokunuştan 1 sn sonra
+  // Kendiliğinden kayıt: art arda basışlar tek kayıt olsun diye son dokunuştan kısa süre sonra; önceki kayıt bitince
   const save = useRef(onSave);
   useEffect(() => {
     save.current = onSave;
   });
   useEffect(() => {
-    if (!dirty || disabled) return;
-    const t = setTimeout(() => save.current(vals), 1000);
+    if (!dirty || saving) return;
+    const t = setTimeout(() => {
+      setSynced(me.books.map((b) => vals[b.id] ?? 0).join(","));
+      save.current(vals);
+    }, 600);
     return () => clearTimeout(t);
-  }, [vals, dirty, disabled]);
+  }, [vals, dirty, saving, me.books]);
   const tone = (v: number, b: { target: number; min: number }) => (v >= b.target ? STATE.read : v >= b.min ? STATE.min : STATE.none);
   const small = { fontFamily: fonts.regular, fontSize: 10, color: c.mutedForeground } as const;
   const strong = { fontFamily: fonts.bold, color: c.foreground } as const;
@@ -289,7 +305,7 @@ function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boole
                 </Text>
               </Text>
             </View>
-            <Pressable accessibilityLabel={`${b.title}: ${step} azalt`} disabled={disabled || v <= 0} onPress={() => set(b.id, v - step)} style={({ pressed }) => [stepBtn(false), { opacity: v <= 0 ? 0.4 : 1 }, pressFx(pressed)]}>
+            <Pressable accessibilityLabel={`${b.title}: ${step} azalt`} disabled={v <= 0} onPress={() => set(b.id, v - step)} style={({ pressed }) => [stepBtn(false), { opacity: v <= 0 ? 0.4 : 1 }, pressFx(pressed)]}>
               <Text style={{ fontFamily: fonts.bold, fontSize: 15, color: c.foreground }}>−</Text>
             </Pressable>
             <TextInput
@@ -300,7 +316,7 @@ function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boole
               accessibilityLabel={`${b.title} okunan`}
               style={{ width: 40, height: 26, paddingVertical: 0, borderWidth: 1, borderColor: c.border, borderRadius: 6, textAlign: "center", fontFamily: fonts.bold, fontSize: 13, color: c.foreground, backgroundColor: c.background }}
             />
-            <Pressable accessibilityLabel={`${b.title}: ${step} artır`} disabled={disabled} onPress={() => set(b.id, v + step)} style={({ pressed }) => [stepBtn(true), pressFx(pressed)]}>
+            <Pressable accessibilityLabel={`${b.title}: ${step} artır`} onPress={() => set(b.id, v + step)} style={({ pressed }) => [stepBtn(true), pressFx(pressed)]}>
               <Text style={{ fontFamily: fonts.bold, fontSize: 15, color: c.primary }}>+</Text>
             </Pressable>
           </Row>
@@ -323,8 +339,8 @@ function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boole
           <Text style={strong}>{formatAmount(allTarget ? total : counted, me.unit)}</Text>/{formatAmount(me.target, me.unit)}
         </Text>
         {/* Kayıt durumu (buton yok): kaydediliyor / kaydedildi */}
-        <View style={{ width: 16, alignItems: "center" }} accessibilityLabel={busy || dirty ? "Kaydediliyor" : "Kaydedildi"}>
-          {busy || dirty ? <ActivityIndicator size="small" color={c.mutedForeground} /> : me.pages != null ? <Check size={14} color={STATE.read} strokeWidth={3} /> : null}
+        <View style={{ width: 16, alignItems: "center" }} accessibilityLabel={busy || saving || dirty ? "Kaydediliyor" : "Kaydedildi"}>
+          {busy || saving || dirty ? <ActivityIndicator size="small" color={c.mutedForeground} /> : me.pages != null ? <Check size={14} color={STATE.read} strokeWidth={3} /> : null}
         </View>
       </Row>
     </View>

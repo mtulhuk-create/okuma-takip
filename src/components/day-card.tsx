@@ -96,7 +96,7 @@ function ReportControls({ groupId, card, onDone, compact }: { groupId: string; c
     <div className={compact ? "space-y-1.5" : "space-y-2"} onClick={(e) => e.stopPropagation()}>
       {card.weekly ? (
         // Haftalık kart: eser eser okunan miktar − / + (5'er) ile girilir, son dokunuştan kısa süre sonra kendiliğinden kaydedilir
-        <WeeklyInput key={me.books.map((b) => `${b.id}:${b.pages}`).join(",")} card={card} busy={busy === "week"} disabled={pending} onSave={(v) => send({ choice: "pages", bookPages: JSON.stringify(v) }, "week", false)} />
+        <WeeklyInput card={card} busy={busy === "week"} saving={pending} onSave={(v) => send({ choice: "pages", bookPages: JSON.stringify(v) }, "week", false)} />
       ) : (
       <ul className="divide-y divide-border rounded-lg border border-border">
         {me.books.map((b) => {
@@ -217,7 +217,7 @@ function ReportControls({ groupId, card, onDone, compact }: { groupId: string; c
 const weekStep = (unit: string) => (unit === "MINUTES" ? 15 : 5);
 
 /** Haftalık kart: eser eser − [miktar] + ile hafta boyunca okunanı girer; toplam ve günlük hedef hatırlatması */
-function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boolean; disabled: boolean; onSave: (v: Record<string, number>) => void }) {
+function WeeklyInput({ card, busy, saving, onSave }: { card: Card; busy: boolean; saving: boolean; onSave: (v: Record<string, number>) => void }) {
   const me = card.me!;
   const w = card.weekly!;
   const [vals, setVals] = useState<Record<string, number>>(() => Object.fromEntries(me.books.map((b) => [b.id, b.pages ?? 0])));
@@ -226,18 +226,34 @@ function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boole
   // Her eser kendi sınırıyla: bir eserin fazlası diğerinin yerine sayılmaz (sayılan = eserler hedefleriyle sınırlı)
   const counted = me.books.reduce((s, b) => s + toPages(Math.min(vals[b.id] ?? 0, b.target), b.bab), 0);
   const allTarget = me.books.every((b) => (vals[b.id] ?? 0) >= b.target);
-  // Yalnızca değer değiştiyse (ilk açılışta sıfırlar kaydedilmez)
-  const dirty = me.books.some((b) => (vals[b.id] ?? 0) !== (b.pages ?? 0));
-  // Kendiliğinden kayıt: art arda basışlar tek kayıt olsun diye son dokunuştan 1 sn sonra
+  // Sunucudaki değer ile ekrandaki: yalnızca değer değiştiyse kaydedilir (ilk açılışta sıfırlar kaydedilmez)
+  const server = me.books.map((b) => b.pages ?? 0).join(",");
+  const local = me.books.map((b) => vals[b.id] ?? 0).join(",");
+  const dirty = local !== server;
+  // Kayıt arka planda: butonlar hiç kilitlenmez. Sunucudan yeni değer gelince yalnızca bekleyen yerel değişiklik
+  // yoksa (ekrandaki son gönderilen / son alınan ise) alınır; kayıt sürerken basılanlar ezilmez.
+  const [synced, setSynced] = useState(server);
+  const [prevServer, setPrevServer] = useState(server);
+  if (server !== prevServer) {
+    setPrevServer(server);
+    if (local === synced) {
+      setVals(Object.fromEntries(me.books.map((b) => [b.id, b.pages ?? 0])));
+      setSynced(server);
+    }
+  }
+  // Kendiliğinden kayıt: art arda basışlar tek kayıt olsun diye son dokunuştan kısa süre sonra; önceki kayıt bitince
   const save = useRef(onSave);
   useEffect(() => {
     save.current = onSave;
   });
   useEffect(() => {
-    if (!dirty || disabled) return;
-    const t = setTimeout(() => save.current(vals), 1000);
+    if (!dirty || saving) return;
+    const t = setTimeout(() => {
+      setSynced(me.books.map((b) => vals[b.id] ?? 0).join(","));
+      save.current(vals);
+    }, 600);
     return () => clearTimeout(t);
-  }, [vals, dirty, disabled]);
+  }, [vals, dirty, saving, me.books]);
   const [help, setHelp] = useState(false);
   const dayMode = w.daysLeft > 0;
   const tone = (v: number, b: { target: number; min: number }) => (v >= b.target ? "emerald" : v >= b.min ? "amber" : "rose");
@@ -280,7 +296,7 @@ function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boole
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-1">
-                <button type="button" aria-label={`${b.title}: ${step} azalt`} disabled={disabled || v <= 0} onClick={() => set(b.id, v - step)} className={`flex h-6 w-7 items-center justify-center rounded-md border border-border text-base font-bold disabled:opacity-40 ${press}`}>
+                <button type="button" aria-label={`${b.title}: ${step} azalt`} disabled={v <= 0} onClick={() => set(b.id, v - step)} className={`flex h-6 w-7 items-center justify-center rounded-md border border-border text-base font-bold disabled:opacity-40 ${press}`}>
                   −
                 </button>
                 <input
@@ -292,7 +308,7 @@ function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boole
                   aria-label={`${b.title} okunan`}
                   className="h-6 w-10 rounded-md border border-border bg-background text-center text-[13px] font-bold tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
                 />
-                <button type="button" aria-label={`${b.title}: ${step} artır`} disabled={disabled} onClick={() => set(b.id, v + step)} className={`flex h-6 w-7 items-center justify-center rounded-md border border-primary/50 text-base font-bold text-primary disabled:opacity-40 ${press}`}>
+                <button type="button" aria-label={`${b.title}: ${step} artır`} onClick={() => set(b.id, v + step)} className={`flex h-6 w-7 items-center justify-center rounded-md border border-primary/50 text-base font-bold text-primary disabled:opacity-40 ${press}`}>
                   +
                 </button>
               </div>
@@ -318,8 +334,8 @@ function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boole
           <b className="text-foreground">{formatAmount(allTarget ? total : counted, me.unit)}</b> / {formatAmount(me.target, me.unit)}
         </span>
         {/* Kayıt durumu (buton yok): kaydediliyor / kaydedildi */}
-        <span className="flex w-4 shrink-0 justify-center" title={busy || dirty ? "Kaydediliyor" : "Kaydedildi"}>
-          {busy || dirty ? <Spinner /> : me.pages != null ? <Check className="size-3.5 text-emerald-600 dark:text-emerald-400" strokeWidth={3} /> : null}
+        <span className="flex w-4 shrink-0 justify-center" title={busy || saving || dirty ? "Kaydediliyor" : "Kaydedildi"}>
+          {busy || saving || dirty ? <Spinner /> : me.pages != null ? <Check className="size-3.5 text-emerald-600 dark:text-emerald-400" strokeWidth={3} /> : null}
         </span>
       </div>
     </div>
