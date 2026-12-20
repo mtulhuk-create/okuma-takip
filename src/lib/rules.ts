@@ -274,6 +274,14 @@ export function parseDayMarks(v: unknown): Record<string, DayMark> {
   return out;
 }
 
+/** Bir günün işareti tek seçime indirilir: eserlerden en kötüsü (bir eser okunmadıysa o gün okunmadı sayılır) */
+export function dayChoiceOf(mark: DayMark | undefined): DayChoice | null {
+  if (!mark) return null;
+  if (mark.c !== "mix") return mark.c;
+  const v = Object.values(mark.bc);
+  return !v.length ? null : v.includes("none") ? "none" : v.includes("min") ? "min" : "all";
+}
+
 /** Haftalık kartta (hesap gününden önce) bugünün eser başına işareti: işaretli eserde o gün eklenen miktar, değilse null */
 export function todayBookPages(books: { id: string }[], mark: DayMark | undefined) {
   return books.map((b) => ({ id: b.id, pages: mark?.bc[b.id] ? (mark.add[b.id] ?? 0) : null }));
