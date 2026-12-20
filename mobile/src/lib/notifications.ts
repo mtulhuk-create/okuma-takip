@@ -228,6 +228,8 @@ function dayCardPayload(g: Schedule["groups"][number], p: Schedule["groups"][num
     total,
     kefCount,
     seg,
+    // Haftalık: kişi başına 7 parçalık çubuk ("GOEEEEE,..."); sabit kart çubuğu bununla çizer
+    bar: card?.weekly?.bar?.join(",") ?? "",
     // Widget'taki isimler (durum sırasıyla: kefaret, okudu, alt sınır, okumadı, bekleniyor)
     people: card
       ? [

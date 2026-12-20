@@ -452,6 +452,28 @@ function DayProgress({ card }: { card: Card }) {
   const done = card.read.length + card.min.length;
   const kef = card.read.filter((p) => p.kefaret).length;
   if (!total) return null;
+  const bar = card.weekly?.bar;
+  if (bar?.length) {
+    // Haftalık: kişi başına 7 parça (gün gün); hafta bitmeden kırmızı yok
+    const tone = { G: "bg-emerald-500", O: "bg-amber-500", R: "bg-rose-500", E: "bg-muted" } as const;
+    return (
+      <div className="flex items-center gap-2" title={`${done} okudu · ${card.pending.length} bekleniyor${card.none.length ? ` · ${card.none.length} okumadı` : ""}`}>
+        <div className="flex h-2.5 flex-1 gap-[3px]">
+          {bar.map((cells, i) => (
+            <div key={i} className="flex flex-1 gap-px overflow-hidden rounded-full">
+              {[...cells].map((c, j) => (
+                <span key={j} className={`flex-1 ${tone[c as keyof typeof tone] ?? tone.E}`} />
+              ))}
+            </div>
+          ))}
+        </div>
+        <span className="shrink-0 text-xs font-bold tabular-nums">
+          {done}
+          <span className="font-semibold text-muted-foreground">/{total}</span>
+        </span>
+      </div>
+    );
+  }
   return (
     <div
       className="flex items-center gap-2"
