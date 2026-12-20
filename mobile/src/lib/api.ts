@@ -52,13 +52,14 @@ export function toast(message: string) {
 }
 
 // Sessiz kayıtların (haftalık kartta − / +) ardından yenileme: art arda kayıtlarda tek sefer, yalnızca o grup ve ana sayfa
+// (kartın kendi kısmı ekrandaki değerlerle zaten anında güncel; bu yalnızca sunucunun teyidi)
 let quietTimer: ReturnType<typeof setTimeout> | null = null;
 function refreshQuietly(qc: ReturnType<typeof useQueryClient>, groupId: string) {
   if (quietTimer) clearTimeout(quietTimer);
   quietTimer = setTimeout(() => {
     quietTimer = null;
     qc.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).includes(groupId) || q.queryKey[0] === "/api/m/me" });
-  }, 1500);
+  }, 400);
 }
 
 /**

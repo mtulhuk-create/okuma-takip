@@ -61,16 +61,29 @@ export type DayCard = {
    * Kartın üstündeki çubuk gün gün dizilir: her günde kişilerin o günkü parçaları sırayla.
    */
   weekBar?: string[];
+  /** weekBar içinde kullanıcının kendi sırası (telefon kendi parçasını anında hesaplar) */
+  weekBarMe?: number;
+  /** Kullanıcının kimliği (listelerde kendini bulmak için) */
+  meId?: string;
   /**
    * Haftalık kart: hesap günü (0 = Pazar), hesaba kalan gün, kişinin günlük hedefi / alt sınırı.
    * Kartta hedefler haftalıktır (günlük × 7); okunan sayfa hafta boyunca eser eser girilir.
    */
   weekly?: { weekDay: number; daysLeft: number; daily: number; dailyMin: number; today?: "all" | "min" | "none" | null;
     /** Hesap gününden önce: bugün eser başına işaretlenen (eklenen) miktar; işaretlenmeyen eser null (sabit kart için) */
-    todayBooks?: Record<string, number | null> };
+    todayBooks?: Record<string, number | null>;
+    /** Eser eser 7 günün işareti (hesap günü son): eklenen miktar, null işaretsiz, -1 okumadım */
+    marks?: Record<string, (number | null)[]> };
 };
 
 type Member = { userId: string; teamId: string | null; joinedAt: Date; user: { id: string; name: string; imageUrl: string | null; initial?: string } };
+
+/** Eser eser 7 günün işareti: eklenen miktar, null işaretsiz, -1 okumadım */
+function weekMarks(books: { id: string }[], dayMarks: unknown, weekKey: string) {
+  const marks = parseDayMarks(dayMarks);
+  const days = Array.from({ length: 7 }, (_, i) => marks[shiftDayKey(weekKey, i - 6)]);
+  return Object.fromEntries(books.map((b) => [b.id, days.map((m) => (!m?.bc[b.id] ? null : m.bc[b.id] === "none" ? -1 : (m.add[b.id] ?? 0)))]));
+}
 
 /** Kişinin haftalık çubuğu: gün gün işaretler (sayfaya çevrilmiş), eser eser sınırlı okunan toplam, günlük hedef / alt sınır */
 function memberWeekBar(r: ReturnType<typeof rulesFor>, log: { books: unknown; pages: number; dayMarks?: unknown } | undefined, target: number, min: number, score: number, weekKey: string, closed: boolean) {
@@ -151,6 +164,7 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
           dailyMin: r.daily.min,
           today: mark && mark.c !== "mix" ? mark.c : null,
           todayBooks: Object.fromEntries(todayBookPages(r.books, mark).map((b) => [b.id, b.pages])),
+          marks: weekMarks(r.books, log?.dayMarks, dayKey),
         };
       }
       if (m.userId === meId) {
@@ -207,7 +221,11 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
       } else if (!cat) (open ? card.pending : card.none).push(person);
       else card[cat].push(person);
     }
-    if (bars.size) card.weekBar = barOrder.map((m) => bars.get(m.userId) ?? ".......");
+    if (bars.size) {
+      card.weekBar = barOrder.map((m) => bars.get(m.userId) ?? ".......");
+      const i = barOrder.findIndex((m) => m.userId === meId);
+      if (i >= 0) Object.assign(card, { weekBarMe: i, meId });
+    }
     // Ceza hesabı yapılmış günlerde (lastSettledDay) yazılan cezalar esas alınır
     card.penaltyFinal = !open && (written.has(dayKey) || (!!group.lastSettledDay && group.lastSettledDay >= dayKey));
     card.penaltyTotal = card.penaltyFinal ? (written.get(dayKey) ?? 0) : projected;

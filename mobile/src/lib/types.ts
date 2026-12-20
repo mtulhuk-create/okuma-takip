@@ -138,7 +138,11 @@ export type DayCard = {
   /** Haftalık kart (eski sunucuda yok): hesap günü (0 = Pazar), hesaba kalan gün, günlük hedef / alt sınır */
   /** Haftalık grup: kişi sırasıyla 7 günlük çubuk ("g" hedef, "o" alt sınır, "r" okumadı, "." boş) */
   weekBar?: string[];
-  weekly?: { weekDay: number; daysLeft: number; daily: number; dailyMin: number; today?: "all" | "min" | "none" | null; todayBooks?: Record<string, number | null> };
+  /** weekBar içinde kullanıcının kendi sırası */
+  weekBarMe?: number;
+  /** Kullanıcının kimliği */
+  meId?: string;
+  weekly?: { weekDay: number; daysLeft: number; daily: number; dailyMin: number; today?: "all" | "min" | "none" | null; todayBooks?: Record<string, number | null>; marks?: Record<string, (number | null)[]> };
 };
 
 export type Stats = { read: number; min: number; none: number; pages: number; minutes?: number };

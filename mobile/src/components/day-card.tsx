@@ -3,6 +3,7 @@ import { BookHeart, BookOpen, Flame, Check, CheckCheck, ChevronRight, Clock, Clo
 import { memo, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, Text, TextInput, View, Platform, Vibration, Animated, useColorScheme, type StyleProp, type ViewStyle } from "react-native";
 import { useAction } from "@/lib/api";
+import { setLocalWeek, useLocalCard } from "@/lib/week-bar";
 import { useOfflineQueue } from "@/lib/offline";
 import { DAY_NAMES, formatDayLong, formatClock, formatWeekRange } from "@/lib/format";
 import { fonts, KEFARET, radius, STATE, useColors } from "@/lib/theme";
@@ -109,7 +110,7 @@ export function ReportControls({ groupId, card, compact, onDone }: { groupId: st
     <View style={{ gap: compact ? 6 : 8 }}>
       {card.weekly ? (
         // Haftalık kart: eser eser okunan miktar − / + (5'er) ile girilir, son dokunuştan kısa süre sonra kendiliğinden kaydedilir
-        <WeeklyInput card={card} busy={busy("week")} saving={action.isPending} onSave={(v) => send({ choice: "pages", bookPages: JSON.stringify(v) }, "week", false, true)} />
+        <WeeklyInput storeKey={`${groupId}:${card.dayKey}`} card={card} busy={busy("week")} saving={action.isPending} onSave={(v) => send({ choice: "pages", bookPages: JSON.stringify(v) }, "week", false, true)} />
       ) : (
       <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 10 }}>
         {me.books.map((b, i) => {
@@ -222,7 +223,7 @@ export function ReportControls({ groupId, card, compact, onDone }: { groupId: st
 const weekStep = (unit?: ReadUnit) => (unit === "MINUTES" ? 15 : 5);
 
 /** Haftalık kart: eser eser − [miktar] + ile hafta boyunca okunanı girer; toplam ve günlük hedef hatırlatması */
-function WeeklyInput({ card, busy, saving, onSave }: { card: Card; busy: boolean; saving: boolean; onSave: (v: Record<string, number>) => void }) {
+function WeeklyInput({ card, busy, saving, onSave, storeKey }: { card: Card; busy: boolean; saving: boolean; onSave: (v: Record<string, number>) => void; storeKey: string }) {
   const c = useColors();
   const me = card.me!;
   const w = card.weekly!;
@@ -249,6 +250,9 @@ function WeeklyInput({ card, busy, saving, onSave }: { card: Card; busy: boolean
     }
   }
   const set = (id: string, v: number) => setVals((o) => ({ ...o, [id]: Math.max(0, Math.round(v)) }));
+  // Ekrandaki değerler kartın çubuğuna / listesine anında (kayıt beklenmeden); kart kapanınca bırakılır
+  useEffect(() => setLocalWeek(storeKey, vals), [storeKey, vals]);
+  useEffect(() => () => setLocalWeek(storeKey, null), [storeKey]);
   // Kendiliğinden kayıt: art arda basışlar tek kayıt olsun diye son dokunuştan kısa süre sonra; önceki kayıt bitince
   const save = useRef(onSave);
   useEffect(() => {
@@ -774,6 +778,8 @@ function BlinkBorder({ on, radius }: { on: boolean; radius: number }) {
 export const DayCardFull = memo(function DayCardFull({ card, groupId, onReported, highlight }: { card: Card; groupId: string; onReported?: () => void; highlight?: boolean }) {
   const c = useColors();
   const urgent = useLastMinute(card.deadline, card.open);
+  // Haftalık kartta − / + ile girilen değerler kaydı beklemeden çubuğa ve listeye yansır
+  const view = useLocalCard(card, groupId);
   return (
     <View
       style={{
@@ -806,8 +812,8 @@ export const DayCardFull = memo(function DayCardFull({ card, groupId, onReported
         </View>
         <DeadlinePill card={card} withClock />
       </Row>
-      <DayProgress card={card} />
-      <CategoryChips card={card} interactive />
+      <DayProgress card={view} />
+      <CategoryChips card={view} interactive />
       {card.open && card.me && (
         <View style={{ gap: 6, borderTopWidth: 1, borderTopColor: c.border, paddingTop: 8 }}>
           {(card.me.teamName || !card.me.eligible) && (
@@ -828,6 +834,7 @@ export const DayCardFull = memo(function DayCardFull({ card, groupId, onReported
 export function DayCardMini({ card, groupId, groupName }: { card: Card; groupId: string; groupName: string }) {
   const c = useColors();
   const urgent = useLastMinute(card.deadline, card.open);
+  const view = useLocalCard(card, groupId);
   return (
     <Pressable
       onPress={() => router.push({ pathname: "/group/[id]", params: { id: groupId, day: card.dayKey } })}
@@ -844,10 +851,10 @@ export function DayCardMini({ card, groupId, groupName }: { card: Card; groupId:
         </View>
         <DeadlinePill card={card} />
       </Row>
-      <DayProgress card={card} />
+      <DayProgress card={view} />
       <Row gap={6}>
         <View style={{ flex: 1 }}>
-          <CategoryChips card={card} />
+          <CategoryChips card={view} />
         </View>
         <ChevronRight size={16} color={c.mutedForeground} />
       </Row>
