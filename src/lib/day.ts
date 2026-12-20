@@ -2,7 +2,7 @@ import "server-only";
 import type { Group, Team } from "@prisma/client";
 import { linkedGroupNames } from "./book-links";
 import { getDb } from "./db";
-import { BAB_PER_PAGE, parseDayMarks, scorePages, todayBookPages, categoryOf, isBabBook, kefaretStep, parseBookLogs, penaltyFor, rulesFor, splitKefaret, teamTiers, toPages, type BookLog, type ReadUnit, type Tier } from "./rules";
+import { BAB_PER_PAGE, dayChoiceOf, parseDayMarks, scorePages, todayBookPages, categoryOf, isBabBook, kefaretStep, parseBookLogs, penaltyFor, rulesFor, splitKefaret, teamTiers, toPages, type BookLog, type ReadUnit, type Tier } from "./rules";
 import { activeBadges, type BadgeTag } from "./badges";
 import { memberStreaks, streakTag } from "./history";
 import { DAY, MIN, dayKeyFromUtcMidnight, daysLeftInWeek, isWeekly, periodFor } from "./schedule";
@@ -88,6 +88,8 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
   // Kişiye verilen rozet (ayarda açıksa, yalnızca grup üyelerine): isimlerin sol üstünde küçük
   const badges = dayKeys.length && group.badgesEnabled && members.some((m) => m.userId === meId) ? await activeBadges(group) : null;
   const cards: Record<string, DayCard> = {};
+  // Haftalık grupta bugünün (yerel) günü: hesap gününden önce kişiler o günkü işaretine göre gösterilir
+  const todayKey = dayKeyFromUtcMidnight(Math.floor((now.getTime() + group.tzOffset * MIN) / DAY) * DAY);
   for (const dayKey of dayKeys) {
     const p = periodFor(dayKey, group);
     const open = now >= p.start && now < p.deadline;
@@ -157,8 +159,13 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
       // Saat hesabıyla okuyanın sayfası dakikadır (yalnızca o durumda gönderilir)
       const unit = log?.unit ?? r.readUnit;
       const person = { id: m.user.id, name: m.user.name, imageUrl: m.user.imageUrl, initial: m.user.initial, pages: log?.pages ?? null, required: target, ...(unit === "MINUTES" ? { unit } : {}), ...(log?.kefaret ? { kefaret: log.kefaret } : {}), ...(tier ? { tier } : {}), ...(streak ? { streak } : {}), ...(badge ? { badge } : {}) };
-      if (!log) (open ? card.pending : card.none).push(person);
-      else card[categoryOf(score, { targetPages: target, minPages: min })].push(person);
+      const cat = log ? categoryOf(score, { targetPages: target, minPages: min }) : null;
+      if (isWeekly(group) && open && todayKey < dayKey && cat !== "read") {
+        // Hafta sürüyor: kişi bugün ne işaretlediyse o (haftalık toplam kartın çubuğunda); işaretlemediyse bekleniyor
+        const c = dayChoiceOf(parseDayMarks(log?.dayMarks)[todayKey]);
+        (c === "all" ? card.read : c === "min" ? card.min : c === "none" ? card.none : card.pending).push(person);
+      } else if (!cat) (open ? card.pending : card.none).push(person);
+      else card[cat].push(person);
     }
     // Ceza hesabı yapılmış günlerde (lastSettledDay) yazılan cezalar esas alınır
     card.penaltyFinal = !open && (written.has(dayKey) || (!!group.lastSettledDay && group.lastSettledDay >= dayKey));
