@@ -457,6 +457,9 @@ function DayProgress({ card }: { card: Card }) {
       className="flex items-center gap-2"
       title={`${card.read.length} okudu${kef ? ` (${kef} kefaret)` : ""} · ${card.min.length} alt sınır · ${card.none.length} okumadı · ${card.pending.length} bekleniyor`}
     >
+      {card.weekBar?.length ? (
+        <WeekBar bars={card.weekBar} />
+      ) : (
       <div className="flex h-2.5 flex-1 overflow-hidden rounded-full bg-muted">
         {/* Kefaret okuyanlar ayrı renkte: diğerlerinden fazlasını okudukları belli olsun */}
         <span className="bg-teal-600" style={{ width: `${(kef / total) * 100}%` }} />
@@ -464,10 +467,28 @@ function DayProgress({ card }: { card: Card }) {
         <span className="bg-amber-500" style={{ width: `${(card.min.length / total) * 100}%` }} />
         <span className="bg-rose-500" style={{ width: `${(card.none.length / total) * 100}%` }} />
       </div>
+      )}
       <span className="shrink-0 text-xs font-bold tabular-nums">
         {done}
         <span className="font-semibold text-muted-foreground">/{total}</span>
       </span>
+    </div>
+  );
+}
+
+const WEEK_PART: Record<string, string> = { g: "bg-emerald-500", o: "bg-amber-500", r: "bg-rose-500" };
+const WEEK_DAY_NAMES = ["1. gün", "2. gün", "3. gün", "4. gün", "5. gün", "6. gün", "Hesap günü"];
+/** Haftalık çubuk: 7 gün bölümü, her bölümde kişilerin o günkü parçası kişi sırasıyla (yeşil hedef, turuncu alt sınır) */
+function WeekBar({ bars }: { bars: string[] }) {
+  return (
+    <div className="flex h-2.5 flex-1 gap-[2px] overflow-hidden rounded-full">
+      {Array.from({ length: 7 }, (_, d) => (
+        <div key={d} className="flex flex-1 bg-muted" title={WEEK_DAY_NAMES[d]}>
+          {bars.map((b, i) => (
+            <span key={i} className={`flex-1 ${WEEK_PART[b[d]] ?? ""} ${i ? "border-l border-card/60" : ""}`} />
+          ))}
+        </div>
+      ))}
     </div>
   );
 }

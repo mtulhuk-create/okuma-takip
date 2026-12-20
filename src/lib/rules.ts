@@ -286,3 +286,73 @@ export function dayChoiceOf(mark: DayMark | undefined): DayChoice | null {
 export function todayBookPages(books: { id: string }[], mark: DayMark | undefined) {
   return books.map((b) => ({ id: b.id, pages: mark?.bc[b.id] ? (mark.add[b.id] ?? 0) : null }));
 }
+
+/**
+ * Haftalık grupta kişinin 7 günlük çubuğu (g yeşil = günlük hedef, o turuncu = günlük alt sınır, r kırmızı, . boş).
+ * Amaç: renklerin değer toplamı okunan sayfaya olabildiğince yakın (fazlası gösterilmez).
+ * 1) Gün gün işaretler sırayla boyanır; bir günün fazlası sonraki günlere taşınır, haftayı aşan fazla önceki boşlukları doldurur.
+ *    "Okumadım" işaretli gün boyanmaz.
+ * 2) Okunan toplam işaretlerden fazlaysa (elle giriş / hesap günü butonu) önce hesap günü, sonra diğer boşluklar,
+ *    en son işaretli günler yükseltilir; azsa aynı sırayla (sondan) düşürülür.
+ * 3) Hafta tamamsa hepsi yeşil; hafta bitmeden kırmızı yok, bitince boş kalan günler kırmızı.
+ */
+export type WeekBarDay = { pages: number | null; none?: boolean };
+export function weekBar(o: { days: WeekBarDay[]; total: number; target: number; min: number; closed: boolean; full: boolean; atMin?: boolean }): string {
+  const n = o.days.length;
+  if (o.full) return "g".repeat(n);
+  const T = o.target, M = Math.min(o.min, o.target);
+  const eps = 1e-6;
+  const val = new Array<number>(n).fill(0);
+  const none = o.days.map((d) => !!d.none);
+  const marked = o.days.map((d) => d.pages != null && !d.none);
+  // Yükseltme / düşürme seçenekleri (değer farkı)
+  const ups = (v: number) => (v === 0 ? [T, M] : v === M && T > M ? [T - M] : []);
+  const up = (v: number, c: number) => (v === 0 ? (c === T ? T : M) : T);
+  // 1) İşaretler ve fazlanın sonraki günlere taşınması
+  let carry = 0;
+  for (let i = 0; i < n; i++) {
+    if (none[i]) continue;
+    const avail = (o.days[i].pages ?? 0) + carry;
+    if (T > 0 && avail + eps >= T) { val[i] = T; carry = avail - T; }
+    else if (M > 0 && avail + eps >= M) { val[i] = M; carry = avail - M; }
+    else carry = avail;
+  }
+  // Haftayı aşan fazla: önceki günler (sondan başa)
+  for (let changed = true; changed && carry > eps; ) {
+    changed = false;
+    for (let i = n - 1; i >= 0 && carry > eps; i--) {
+      if (none[i]) continue;
+      const c = ups(val[i]).find((x) => x > 0 && x <= carry + eps);
+      if (c != null) { val[i] = up(val[i], c); carry -= c; changed = true; }
+    }
+  }
+  // 2) Okunan toplamla uzlaştırma. Sıra: hesap günü, diğer boşluklar, işaretli günler
+  const last = n - 1;
+  const blanks = Array.from({ length: last }, (_, i) => i).filter((i) => !marked[i] && !none[i]);
+  const marks = Array.from({ length: last }, (_, i) => i).filter((i) => marked[i]);
+  const addOrder = [...(none[last] ? [] : [last]), ...blanks, ...marks];
+  const removeOrder = [...(none[last] ? [] : [last]), ...[...blanks].reverse(), ...[...marks].reverse()];
+  let V = val.reduce((s, v) => s + v, 0);
+  for (const d of removeOrder) {
+    while (V > o.total + eps && val[d] > 0) {
+      const opts = val[d] === T && T > M && M > 0 ? [T - M, T] : [val[d]];
+      const c = opts.find((x) => V - x <= o.total + eps) ?? opts[opts.length - 1];
+      val[d] = val[d] - c < eps ? 0 : val[d] - c;
+      V -= c;
+    }
+  }
+  // Önce boşluklar alt sınıra (turuncu), kalan olursa sırayla hedefe (yeşil)
+  for (const d of addOrder) {
+    if (val[d] === 0 && M > 0 && M <= o.total - V + eps) { val[d] = M; V += M; }
+  }
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const d of addOrder) {
+      const c = ups(val[d]).find((x) => x > 0 && x <= o.total - V + eps);
+      if (c != null) { val[d] = up(val[d], c); V += c; changed = true; }
+    }
+  }
+  // Haftalık alt sınıra ulaşıldıysa (her eser kendi alt sınırında) boş gün kalmaz
+  if (o.atMin) for (let i = 0; i < n; i++) if (!none[i] && val[i] === 0) val[i] = M || T;
+  return val.map((v) => (v >= T - eps && T > 0 ? "g" : v > 0 ? "o" : o.closed ? "r" : ".")).join("");
+}

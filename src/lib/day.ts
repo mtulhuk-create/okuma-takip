@@ -2,10 +2,10 @@ import "server-only";
 import type { Group, Team } from "@prisma/client";
 import { linkedGroupNames } from "./book-links";
 import { getDb } from "./db";
-import { BAB_PER_PAGE, dayChoiceOf, parseDayMarks, scorePages, todayBookPages, categoryOf, isBabBook, kefaretStep, parseBookLogs, penaltyFor, rulesFor, splitKefaret, teamTiers, toPages, type BookLog, type ReadUnit, type Tier } from "./rules";
+import { BAB_PER_PAGE, dayChoiceOf, parseDayMarks, scorePages, weekBar, todayBookPages, categoryOf, isBabBook, kefaretStep, parseBookLogs, penaltyFor, rulesFor, splitKefaret, teamTiers, toPages, type BookLog, type ReadUnit, type Tier } from "./rules";
 import { activeBadges, type BadgeTag } from "./badges";
 import { memberStreaks, streakTag } from "./history";
-import { daysLeftInWeek, isWeekly, periodFor, readingDay } from "./schedule";
+import { daysLeftInWeek, isWeekly, periodFor, readingDay, shiftDayKey } from "./schedule";
 
 /** tier: ekip hiyerarşisi çerçevesi (gruba özel) */
 export type DayPerson = { id: string; name: string; imageUrl: string | null; initial?: string; pages: number | null; required: number; unit?: ReadUnit; kefaret?: number; tier?: Tier; streak?: { n: number; full: boolean; w?: boolean }; badge?: BadgeTag };
@@ -57,6 +57,11 @@ export type DayCard = {
   /** Grup ayarında ayrıntı kapalı: read = bildirenler, pending = bildirmeyenler (sayfa ve durum gösterilmez) */
   simple?: boolean;
   /**
+   * Haftalık grup: kişi sırasıyla her kişinin 7 günlük çubuğu ("g" günlük hedef, "o" alt sınır, "r" okumadı, "." boş).
+   * Kartın üstündeki çubuk gün gün dizilir: her günde kişilerin o günkü parçaları sırayla.
+   */
+  weekBar?: string[];
+  /**
    * Haftalık kart: hesap günü (0 = Pazar), hesaba kalan gün, kişinin günlük hedefi / alt sınırı.
    * Kartta hedefler haftalıktır (günlük × 7); okunan sayfa hafta boyunca eser eser girilir.
    */
@@ -66,6 +71,23 @@ export type DayCard = {
 };
 
 type Member = { userId: string; teamId: string | null; joinedAt: Date; user: { id: string; name: string; imageUrl: string | null; initial?: string } };
+
+/** Kişinin haftalık çubuğu: gün gün işaretler (sayfaya çevrilmiş), eser eser sınırlı okunan toplam, günlük hedef / alt sınır */
+function memberWeekBar(r: ReturnType<typeof rulesFor>, log: { books: unknown; pages: number; dayMarks?: unknown } | undefined, target: number, min: number, score: number, weekKey: string, closed: boolean) {
+  const bab = new Map(r.books.map((b) => [b.id, isBabBook(b.title, r.readUnit)]));
+  const logged = parseBookLogs(log?.books);
+  // Bir eserin fazlası diğerinin yerine sayılmaz: her eser en fazla kendi hedefi kadar
+  const total = logged.length ? logged.reduce((s, b) => s + toPages(Math.min(b.pages ?? 0, b.target || Infinity), b.bab ?? !!bab.get(b.id)), 0) : (log?.pages ?? 0);
+  const marks = parseDayMarks(log?.dayMarks);
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const m = marks[shiftDayKey(weekKey, i - 6)];
+    const c = dayChoiceOf(m);
+    if (!m || !c) return { pages: null };
+    if (c === "none") return { pages: null, none: true };
+    return { pages: Object.entries(m.add).reduce((s, [id, n]) => s + toPages(n, !!bab.get(id)), 0) };
+  });
+  return weekBar({ days, total, target: target / 7, min: min / 7, closed, full: !!log && target > 0 && score >= target, atMin: !!log && score >= min && min > 0 });
+}
 
 /** Belirtilen günler için grubun okuma durumunu kategorilere ayırır (tek sorgu). */
 export async function getDayCards(group: Group & { teams: Team[] }, members: Member[], dayKeys: string[], meId: string) {
@@ -160,10 +182,11 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
       const unit = log?.unit ?? r.readUnit;
       const person = { id: m.user.id, name: m.user.name, imageUrl: m.user.imageUrl, initial: m.user.initial, pages: log?.pages ?? null, required: target, ...(unit === "MINUTES" ? { unit } : {}), ...(log?.kefaret ? { kefaret: log.kefaret } : {}), ...(tier ? { tier } : {}), ...(streak ? { streak } : {}), ...(badge ? { badge } : {}) };
       const cat = log ? categoryOf(score, { targetPages: target, minPages: min }) : null;
-      if (isWeekly(group) && open && todayKey < dayKey && cat !== "read") {
-        // Hafta sürüyor: kişi bugün ne işaretlediyse o (haftalık toplam kartın çubuğunda); işaretlemediyse bekleniyor
-        const c = dayChoiceOf(parseDayMarks(log?.dayMarks)[todayKey]);
-        (c === "all" ? card.read : c === "min" ? card.min : c === "none" ? card.none : card.pending).push(person);
+      if (isWeekly(group)) {
+        // Haftalık sonuç: her eser kendi alt sınırına / hedefine ulaşınca Okudu (alt sınır / tam); hafta bitmeden ulaşamayan bekleniyor
+        (card.weekBar ??= []).push(memberWeekBar(r, log, target, min, score, dayKey, !open));
+        if (open && (!cat || cat === "none")) card.pending.push(person);
+        else card[cat ?? "none"].push(person);
       } else if (!cat) (open ? card.pending : card.none).push(person);
       else card[cat].push(person);
     }
