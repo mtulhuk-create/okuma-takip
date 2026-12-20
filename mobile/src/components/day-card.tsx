@@ -64,8 +64,8 @@ export function ReportControls({ groupId, card, compact, onDone }: { groupId: st
   const busy = (key: string) => action.isPending && action.variables?.body?.key === key;
   // toggle: aynı butona tekrar basılırsa bildirim geri alınır (beklemeye döner)
   // dayKey: internet yoksa işlem bu güne ait olarak sıraya alınır
-  const send = (body: Record<string, unknown>, key: string, toggle = true) =>
-    tap() || action.mutate({ name: "reportReading", body: { groupId, dayKey: card.dayKey, ...body, key, ...(toggle ? { toggle: "1" } : {}) } }, { onSuccess: () => onDone?.() });
+  const send = (body: Record<string, unknown>, key: string, toggle = true, quiet = false) =>
+    (!quiet && tap()) || action.mutate({ name: "reportReading", quiet, body: { groupId, dayKey: card.dayKey, ...body, key, ...(toggle ? { toggle: "1" } : {}) } }, { onSuccess: () => onDone?.() });
   const BTNS: { key: BookChoice; Icon: LucideIcon; color: string }[] = [
     { key: "read", Icon: CheckCheck, color: STATE.read },
     { key: "min", Icon: Check, color: STATE.min },
@@ -109,7 +109,7 @@ export function ReportControls({ groupId, card, compact, onDone }: { groupId: st
     <View style={{ gap: compact ? 6 : 8 }}>
       {card.weekly ? (
         // Haftalık kart: eser eser okunan miktar − / + (5'er) ile girilir, son dokunuştan kısa süre sonra kendiliğinden kaydedilir
-        <WeeklyInput card={card} busy={busy("week")} saving={action.isPending} onSave={(v) => send({ choice: "pages", bookPages: JSON.stringify(v) }, "week", false)} />
+        <WeeklyInput card={card} busy={busy("week")} saving={action.isPending} onSave={(v) => send({ choice: "pages", bookPages: JSON.stringify(v) }, "week", false, true)} />
       ) : (
       <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 10 }}>
         {me.books.map((b, i) => {

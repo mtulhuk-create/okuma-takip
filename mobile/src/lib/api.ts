@@ -51,12 +51,25 @@ export function toast(message: string) {
   else showAlert(message);
 }
 
-/** Web'deki server action'ların mobil karşılığı. Başarıda tüm verileri tazeler. */
+// Sessiz kayıtların (haftalık kartta − / +) ardından yenileme: art arda kayıtlarda tek sefer, yalnızca o grup ve ana sayfa
+let quietTimer: ReturnType<typeof setTimeout> | null = null;
+function refreshQuietly(qc: ReturnType<typeof useQueryClient>, groupId: string) {
+  if (quietTimer) clearTimeout(quietTimer);
+  quietTimer = setTimeout(() => {
+    quietTimer = null;
+    qc.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).includes(groupId) || q.queryKey[0] === "/api/m/me" });
+  }, 1500);
+}
+
+/**
+ * Web'deki server action'ların mobil karşılığı. Başarıda tüm verileri tazeler.
+ * quiet: arka planda kayıt (haftalık kartta − / +): bilgi yazısı yok, yenileme gecikmeli ve yalnızca o grup için.
+ */
 export function useAction() {
   const fetcher = useApiFetch();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ name, body }: { name: string; body?: Record<string, unknown> }) => {
+    mutationFn: async ({ name, body }: { name: string; body?: Record<string, unknown>; quiet?: boolean }) => {
       try {
         return await fetcher<ActionResult>(`/api/m/action/${name}`, { method: "POST", body: JSON.stringify(body ?? {}) });
       } catch (e) {
@@ -69,7 +82,8 @@ export function useAction() {
         throw e;
       }
     },
-    onSuccess: (res, { name, body }) => {
+    onSuccess: (res, { name, body, quiet }) => {
+      if (quiet && body?.groupId) return refreshQuietly(qc, String(body.groupId));
       // Okuma bildirimi sonucu sistem kutusunda değil, gün kartının tepesinde kısa bir bilgiyle gösterilir
       if (res.message && name === "reportReading" && body?.groupId) showCardNotice(String(body.groupId), res.message);
       else if (res.message) toast(res.message);
