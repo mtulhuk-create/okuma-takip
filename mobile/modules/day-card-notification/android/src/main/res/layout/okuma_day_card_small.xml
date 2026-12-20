@@ -19,9 +19,6 @@
         android:layout_height="match_parent" android:progressDrawable="@drawable/okuma_bar_read" />
       <ProgressBar android:id="@+id/bar_kef" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent"
         android:layout_height="match_parent" android:progressDrawable="@drawable/okuma_bar_kef" />
-      <!-- Haftalık grupta kişi başına 7 parçalık çubuk (resim olarak çizilir) -->
-      <ImageView android:id="@+id/bar_week" android:layout_width="match_parent" android:layout_height="match_parent"
-        android:scaleType="fitXY" android:visibility="gone" />
     </FrameLayout>
       <TextView android:id="@+id/count" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false"
         android:textAppearance="@android:style/TextAppearance.Material.Notification" android:textSize="10.5sp" android:textStyle="bold" />

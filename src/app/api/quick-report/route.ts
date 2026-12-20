@@ -60,6 +60,5 @@ async function dayCounts(groupId: string, dayKey: string, userId: string) {
   const { members, ...g } = group;
   const card = (await getDayCards(g, members, [dayKey], userId))[dayKey];
   const kef = card.read.filter((p) => p.kefaret).length;
-  // Haftalık: kişi başına 7 parçalık çubuk (telefondaki sabit kart)
-  return { kef, read: card.read.length - kef, min: card.min.length, none: card.none.length, pending: card.pending.length, bar: card.weekly?.bar?.join(",") ?? "" };
+  return { kef, read: card.read.length - kef, min: card.min.length, none: card.none.length, pending: card.pending.length };
 }

@@ -6,11 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.RectF
 import android.view.View
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
@@ -184,22 +180,11 @@ object DayCardRenderer {
     val atMin = s.getValue("min")
     val none = s.getValue("none")
     v.setTextViewText(R.id.count, "${kef + read + atMin}/${s.values.sum()}")
-    // Haftalık grupta çubuk kişi başına 7 parça (gün gün); widget'ın kendi düzeni var, orada eski çubuk kalır
-    val week = if (widget) emptyList() else p.optString("bar").split(",").filter { it.isNotEmpty() }
-    val bars = listOf(R.id.bar_none, R.id.bar_min, R.id.bar_read, R.id.bar_kef)
-    if (week.isNotEmpty()) {
-      bars.forEach { v.setViewVisibility(it, View.GONE) }
-      v.setViewVisibility(R.id.bar_week, View.VISIBLE)
-      v.setImageViewBitmap(R.id.bar_week, weekBitmap(context, week, big))
-    } else {
-      if (!widget) v.setViewVisibility(R.id.bar_week, View.GONE)
-      bars.forEach { v.setViewVisibility(it, View.VISIBLE) }
-      // Yalnızca resmi RemoteViews API'si (desteklenmeyen çağrı bildirimi bozar)
-      v.setProgressBar(R.id.bar_none, total, kef + read + atMin + none, false)
-      v.setProgressBar(R.id.bar_min, total, kef + read + atMin, false)
-      v.setProgressBar(R.id.bar_read, total, kef + read, false)
-      v.setProgressBar(R.id.bar_kef, total, kef, false)
-    }
+    // Yalnızca resmi RemoteViews API'si (desteklenmeyen çağrı bildirimi bozar)
+    v.setProgressBar(R.id.bar_none, total, kef + read + atMin + none, false)
+    v.setProgressBar(R.id.bar_min, total, kef + read + atMin, false)
+    v.setProgressBar(R.id.bar_read, total, kef + read, false)
+    v.setProgressBar(R.id.bar_kef, total, kef, false)
     val line = p.optString("kefaretLine").takeIf { it.isNotEmpty() && it != "null" }
     v.setViewVisibility(R.id.kefaret_line, if (line != null) View.VISIBLE else View.GONE)
     if (line != null) v.setTextViewText(R.id.kefaret_line, line)
@@ -319,40 +304,6 @@ object DayCardRenderer {
       if (anyKef) put("kefPages", kef)
       put("pages", if (known) pages else JSONObject.NULL)
     }
-  }
-
-  /** Haftalık çubuk resmi: kişi blokları arasında boşluk, her blokta 7 gün (G yeşil, O turuncu, R kırmızı, E boş) */
-  private fun weekBitmap(context: Context, week: List<String>, big: Boolean): Bitmap {
-    val d = context.resources.displayMetrics.density
-    val w = (if (big) 240 else 200) * d
-    val h = (if (big) 7 else 6) * d
-    val bmp = Bitmap.createBitmap(w.toInt().coerceAtLeast(1), h.toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-    val c = Canvas(bmp)
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    val color = mapOf(
-      'G' to ContextCompat.getColor(context, R.color.okuma_read),
-      'O' to ContextCompat.getColor(context, R.color.okuma_min),
-      'R' to ContextCompat.getColor(context, R.color.okuma_none),
-    )
-    val track = ContextCompat.getColor(context, R.color.okuma_track)
-    val gap = 3 * d
-    val cellGap = 1 * d
-    val blockW = (w - gap * (week.size - 1)) / week.size
-    week.forEachIndexed { i, cells ->
-      val x0 = i * (blockW + gap)
-      val cellW = (blockW - cellGap * (cells.length - 1).coerceAtLeast(0)) / cells.length.coerceAtLeast(1)
-      // Blok yuvarlak köşeli zemin, günler üstüne
-      c.save()
-      val clip = android.graphics.Path().apply { addRoundRect(RectF(x0, 0f, x0 + blockW, h), h / 2, h / 2, android.graphics.Path.Direction.CW) }
-      c.clipPath(clip)
-      cells.forEachIndexed { j, ch ->
-        paint.color = color[ch] ?: track
-        val x = x0 + j * (cellW + cellGap)
-        c.drawRect(x, 0f, x + cellW, h, paint)
-      }
-      c.restore()
-    }
-    return bmp
   }
 
   /** Grubun günlük durumu; eski kartlarda (seg yok) okuyan sayısından çıkarılır */

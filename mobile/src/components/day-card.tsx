@@ -445,28 +445,6 @@ function DayProgress({ card }: { card: Card }) {
   const kef = card.read.filter((p) => p.kefaret).length;
   if (!total) return null;
   const seg = (n: number, color: string) => (n ? <View style={{ flex: n, backgroundColor: color }} /> : null);
-  const bar = card.weekly?.bar;
-  if (bar?.length) {
-    // Haftalık: kişi başına 7 parça (gün gün); hafta bitmeden kırmızı yok
-    const tone: Record<string, string> = { G: STATE.read, O: STATE.min, R: STATE.none, E: c.muted };
-    return (
-      <Row gap={8}>
-        <View style={{ flex: 1, height: 10, flexDirection: "row", gap: 3 }}>
-          {bar.map((cells, i) => (
-            <View key={i} style={{ flex: 1, flexDirection: "row", gap: 1, borderRadius: 5, overflow: "hidden" }}>
-              {[...cells].map((x, j) => (
-                <View key={j} style={{ flex: 1, backgroundColor: tone[x] ?? c.muted }} />
-              ))}
-            </View>
-          ))}
-        </View>
-        <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: c.foreground }}>
-          {done}
-          <Text style={{ fontFamily: fonts.semibold, color: c.mutedForeground }}>/{total}</Text>
-        </Text>
-      </Row>
-    );
-  }
   return (
     <Row gap={8}>
       <View style={{ flex: 1, height: 10, borderRadius: 5, overflow: "hidden", flexDirection: "row", backgroundColor: c.muted }}>
