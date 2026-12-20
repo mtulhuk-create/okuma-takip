@@ -110,6 +110,8 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
   // Kişiye verilen rozet (ayarda açıksa, yalnızca grup üyelerine): isimlerin sol üstünde küçük
   const badges = dayKeys.length && group.badgesEnabled && members.some((m) => m.userId === meId) ? await activeBadges(group) : null;
   const cards: Record<string, DayCard> = {};
+  // Çubuktaki sıra çağıran yerin sıralamasından bağımsız: gruba katılış zamanı, eşitse kullanıcı kimliği (yeni üye sona eklenir)
+  const barOrder = [...members].sort((a, b) => a.joinedAt.getTime() - b.joinedAt.getTime() || a.userId.localeCompare(b.userId));
   // Haftalık grupta bugünün (yerel) günü: hesap gününden önce kişiler o günkü işaretine göre gösterilir
   const todayKey = readingDay(now, group);
   for (const dayKey of dayKeys) {
@@ -117,6 +119,7 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
     const open = now >= p.start && now < p.deadline;
     const card: DayCard = { dayKey, start: p.start.toISOString(), deadline: p.deadline.toISOString(), open, read: [], min: [], none: [], pending: [], me: null, penaltyTotal: 0, penaltyFinal: false };
     let projected = 0;
+    const bars = new Map<string, string>();
     for (const m of members) {
       // O gün başlamadan katılmayanlara ceza yazılmaz ama okumalarını bildirebilirler
       const eligible = m.joinedAt <= p.start;
@@ -174,6 +177,8 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
       // Eser eser sınır: bir eserin fazlası diğerinin eksiğini kapatmaz
       const score = log ? scorePages(log) : 0;
       if (eligible) projected += penaltyFor({ ...r, targetPages: target, minPages: min }, score);
+      // Haftalık çubuk: herkesin sabit yeri var (katılış sırası), o hafta dahil olmasa da yeri boş durur
+      if (isWeekly(group)) bars.set(m.userId, memberWeekBar(r, log, target, min, log ? scorePages(log) : 0, dayKey, !open));
       if (!eligible && !log) continue;
       const tier = m.teamId ? tiers.get(m.teamId) : undefined;
       const streak = streakTag(streaks?.get(m.userId));
@@ -184,12 +189,12 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
       const cat = log ? categoryOf(score, { targetPages: target, minPages: min }) : null;
       if (isWeekly(group)) {
         // Haftalık sonuç: her eser kendi alt sınırına / hedefine ulaşınca Okudu (alt sınır / tam); hafta bitmeden ulaşamayan bekleniyor
-        (card.weekBar ??= []).push(memberWeekBar(r, log, target, min, score, dayKey, !open));
         if (open && (!cat || cat === "none")) card.pending.push(person);
         else card[cat ?? "none"].push(person);
       } else if (!cat) (open ? card.pending : card.none).push(person);
       else card[cat].push(person);
     }
+    if (bars.size) card.weekBar = barOrder.map((m) => bars.get(m.userId) ?? ".......");
     // Ceza hesabı yapılmış günlerde (lastSettledDay) yazılan cezalar esas alınır
     card.penaltyFinal = !open && (written.has(dayKey) || (!!group.lastSettledDay && group.lastSettledDay >= dayKey));
     card.penaltyTotal = card.penaltyFinal ? (written.get(dayKey) ?? 0) : projected;
