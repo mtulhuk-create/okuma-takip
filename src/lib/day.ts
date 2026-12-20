@@ -74,19 +74,32 @@ type Member = { userId: string; teamId: string | null; joinedAt: Date; user: { i
 
 /** Kişinin haftalık çubuğu: gün gün işaretler (sayfaya çevrilmiş), eser eser sınırlı okunan toplam, günlük hedef / alt sınır */
 function memberWeekBar(r: ReturnType<typeof rulesFor>, log: { books: unknown; pages: number; dayMarks?: unknown } | undefined, target: number, min: number, score: number, weekKey: string, closed: boolean) {
-  const bab = new Map(r.books.map((b) => [b.id, isBabBook(b.title, r.readUnit)]));
-  const logged = parseBookLogs(log?.books);
-  // Bir eserin fazlası diğerinin yerine sayılmaz: her eser en fazla kendi hedefi kadar
-  const total = logged.length ? logged.reduce((s, b) => s + toPages(Math.min(b.pages ?? 0, b.target || Infinity), b.bab ?? !!bab.get(b.id)), 0) : (log?.pages ?? 0);
+  const logged = new Map(parseBookLogs(log?.books).map((b) => [b.id, b]));
   const marks = parseDayMarks(log?.dayMarks);
-  const days = Array.from({ length: 7 }, (_, i) => {
-    const m = marks[shiftDayKey(weekKey, i - 6)];
-    const c = dayChoiceOf(m);
-    if (!m || !c) return { pages: null };
-    if (c === "none") return { pages: null, none: true };
-    return { pages: Object.entries(m.add).reduce((s, [id, n]) => s + toPages(n, !!bab.get(id)), 0) };
+  const dayMarks = Array.from({ length: 7 }, (_, i) => marks[shiftDayKey(weekKey, i - 6)]);
+  // Eser eser: her eser kendi günlük hedefi / alt sınırıyla boyanır (bir eserin fazlası diğerinin yerine sayılmaz).
+  // Gün yeşil = tüm eserler günlük hedefinde; turuncu = tüm eserler en az alt sınırında; değilse boş (hafta bitince kırmızı)
+  const books = r.books.length ? r.books : [{ id: "", targetPages: target, minPages: min }];
+  const perBook = books.map((b) => {
+    const lg = logged.get(b.id);
+    const bt = lg?.target || b.targetPages;
+    const bm = lg?.min ?? b.minPages;
+    // Eser kaydı olmayan eski tek eserli bildirim: kaydın toplamı
+    const pages = lg ? (lg.pages ?? 0) : books.length === 1 && log ? log.pages : 0;
+    const days = dayMarks.map((m) => {
+      const c = b.id ? m?.bc[b.id] : dayChoiceOf(m);
+      if (!m || !c) return { pages: null };
+      if (c === "none") return { pages: null, none: true };
+      return { pages: b.id ? (m.add[b.id] ?? 0) : Object.values(m.add).reduce((x, y) => x + y, 0) };
+    });
+    return weekBar({ days, total: pages, target: bt / 7, min: bm / 7, closed: false, full: bt > 0 && pages >= bt, atMin: bm > 0 && pages >= bm });
   });
-  return weekBar({ days, total, target: target / 7, min: min / 7, closed, full: !!log && target > 0 && score >= target, atMin: !!log && score >= min && min > 0 });
+  const full = !!log && target > 0 && score >= target;
+  return Array.from({ length: 7 }, (_, d) => {
+    if (full || perBook.every((x) => x[d] === "g")) return "g";
+    if (perBook.every((x) => x[d] === "g" || x[d] === "o")) return "o";
+    return closed ? "r" : ".";
+  }).join("");
 }
 
 /** Belirtilen günler için grubun okuma durumunu kategorilere ayırır (tek sorgu). */
@@ -110,6 +123,8 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
   // Kişiye verilen rozet (ayarda açıksa, yalnızca grup üyelerine): isimlerin sol üstünde küçük
   const badges = dayKeys.length && group.badgesEnabled && members.some((m) => m.userId === meId) ? await activeBadges(group) : null;
   const cards: Record<string, DayCard> = {};
+  // Çubuktaki sıra çağıran yerin sıralamasından bağımsız: gruba katılış zamanı, eşitse kullanıcı kimliği (yeni üye sona eklenir)
+  const barOrder = [...members].sort((a, b) => a.joinedAt.getTime() - b.joinedAt.getTime() || a.userId.localeCompare(b.userId));
   // Haftalık grupta bugünün (yerel) günü: hesap gününden önce kişiler o günkü işaretine göre gösterilir
   const todayKey = readingDay(now, group);
   for (const dayKey of dayKeys) {
@@ -117,6 +132,7 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
     const open = now >= p.start && now < p.deadline;
     const card: DayCard = { dayKey, start: p.start.toISOString(), deadline: p.deadline.toISOString(), open, read: [], min: [], none: [], pending: [], me: null, penaltyTotal: 0, penaltyFinal: false };
     let projected = 0;
+    const bars = new Map<string, string>();
     for (const m of members) {
       // O gün başlamadan katılmayanlara ceza yazılmaz ama okumalarını bildirebilirler
       const eligible = m.joinedAt <= p.start;
@@ -174,6 +190,8 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
       // Eser eser sınır: bir eserin fazlası diğerinin eksiğini kapatmaz
       const score = log ? scorePages(log) : 0;
       if (eligible) projected += penaltyFor({ ...r, targetPages: target, minPages: min }, score);
+      // Haftalık çubuk: herkesin sabit yeri var (katılış sırası), o hafta dahil olmasa da yeri boş durur
+      if (isWeekly(group)) bars.set(m.userId, memberWeekBar(r, log, target, min, log ? scorePages(log) : 0, dayKey, !open));
       if (!eligible && !log) continue;
       const tier = m.teamId ? tiers.get(m.teamId) : undefined;
       const streak = streakTag(streaks?.get(m.userId));
@@ -184,12 +202,12 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
       const cat = log ? categoryOf(score, { targetPages: target, minPages: min }) : null;
       if (isWeekly(group)) {
         // Haftalık sonuç: her eser kendi alt sınırına / hedefine ulaşınca Okudu (alt sınır / tam); hafta bitmeden ulaşamayan bekleniyor
-        (card.weekBar ??= []).push(memberWeekBar(r, log, target, min, score, dayKey, !open));
         if (open && (!cat || cat === "none")) card.pending.push(person);
         else card[cat ?? "none"].push(person);
       } else if (!cat) (open ? card.pending : card.none).push(person);
       else card[cat].push(person);
     }
+    if (bars.size) card.weekBar = barOrder.map((m) => bars.get(m.userId) ?? ".......");
     // Ceza hesabı yapılmış günlerde (lastSettledDay) yazılan cezalar esas alınır
     card.penaltyFinal = !open && (written.has(dayKey) || (!!group.lastSettledDay && group.lastSettledDay >= dayKey));
     card.penaltyTotal = card.penaltyFinal ? (written.get(dayKey) ?? 0) : projected;
