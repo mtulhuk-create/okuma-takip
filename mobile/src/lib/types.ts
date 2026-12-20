@@ -140,7 +140,9 @@ export type DayCard = {
 };
 
 export type Stats = { read: number; min: number; none: number; pages: number; minutes?: number };
-export type HistoryRow = { start: string; cells: string; stats: Stats };
+/** Haftalık grupta bir hafta: başlangıç günü, hesap günü, durum */
+export type WeekCell = { start: string; end: string; c: string };
+export type HistoryRow = { start: string; cells: string; stats: Stats; weeks?: WeekCell[] };
 export type HistoryRange = "7d" | "1m" | "3m" | "1y" | "all";
 /** streak: bugünden geriye kesintisiz okunan gün sayısı */
 /** fullStreak: üst üste tam (hedef) okunan gün; eski sunucuda yok */

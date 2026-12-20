@@ -164,6 +164,16 @@ function daily<T extends HistoryRow>(r: T, g: G, now: Date, logs?: Map<string, L
   return { ...r, start, cells: cells || r.cells.slice(0, 1), step: undefined };
 }
 
+/** Haftalık satır kutu kutu: her hafta tek kutu (başlangıç günü, hesap günü, durum) */
+export type WeekCell = { start: string; end: string; c: string };
+function weeksOf(r: HistoryRow): WeekCell[] | undefined {
+  if (!r.step || r.step === 1) return undefined;
+  return [...r.cells].map((c, i) => {
+    const end = shiftDayKey(r.start, i * r.step!);
+    return { start: shiftDayKey(end, 1 - r.step!), end, c };
+  });
+}
+
 function startFor(range: HistoryRange, endKey: string, since: Date, g: G) {
   // Haftalık grupta en kısa aralık son 4 hafta (tam haftalar: ilk hücre 3 hafta önceki haftanın ilk günü)
   if (range === "7d" && isWeekly(g)) return shiftPeriodKey(endKey, -3, g);
@@ -196,11 +206,12 @@ export async function getMyHistory(userId: string, range: HistoryRange) {
     const tier = (m.teamId && teamTiers(m.group).get(m.teamId)) || null;
     // Grupta seriler kapalıysa seri gösterilmez
     const on = m.group.streaksEnabled;
-    const shown = daily(row(m.group, m.joinedAt, startKey, endKey, mine, now), m.group, now, mine);
+    const weekRow = row(m.group, m.joinedAt, startKey, endKey, mine, now);
+    const shown = daily(weekRow, m.group, now, mine);
     // Tüm gruplar birleşiminde haftalık grup da diğerleri gibi son 7 günle katılır
     const plain = range === "7d" && isWeekly(m.group) ? daily(row(m.group, m.joinedAt, shiftPeriodKey(endKey, -1, m.group), endKey, mine, now), m.group, now, mine) : shown;
     plain7.push(range === "7d" && plain.cells.length > 7 ? { ...plain, start: shiftDayKey(plain.start, plain.cells.length - 7), cells: plain.cells.slice(-7) } : plain);
-    return { group: { id: m.group.id, name: m.group.name }, ...shown, weekly: isWeekly(m.group), streak: on ? streakOf(long.cells) : 0, fullStreak: on ? fullStreakOf(long.cells) : 0, tier };
+    return { group: { id: m.group.id, name: m.group.name }, ...shown, weeks: weeksOf(weekRow), weekly: isWeekly(m.group), streak: on ? streakOf(long.cells) : 0, fullStreak: on ? fullStreakOf(long.cells) : 0, tier };
   });
 
   const allCells = groups.length ? combine(full).cells : "";
@@ -227,10 +238,13 @@ export async function getGroupHistory(groupId: string, userId: string, range: Hi
   const [streaks, tiers] = [await memberStreaks(group, group.members), teamTiers(group)];
   const rows = members.map((m) => {
     const mine = new Map(logs.filter((l) => l.userId === m.userId).map((l) => [l.dayKey, l]));
+    const weekRow = row(group, m.joinedAt, startKey, endKey, mine, now);
     return {
       user: withShownName(m.user, group.nameDisplay),
       me: m.userId === userId,
-      ...daily(row(group, m.joinedAt, startKey, endKey, mine, now), group, now, mine),
+      ...daily(weekRow, group, now, mine),
+      // Haftalık grupta yeni uygulamalar haftaları tek kutuda gösterir (cells eski uygulamalar için gün gün)
+      weeks: weeksOf(weekRow),
       streak: streakTag(streaks.get(m.userId), group.streaksEnabled),
       tier: (m.teamId && tiers.get(m.teamId)) || null,
     };

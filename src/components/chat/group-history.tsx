@@ -3,13 +3,13 @@
 import { CalendarRange, EyeOff, X } from "lucide-react";
 import { Avatar } from "../avatar";
 import { StreakFlame } from "../day-card";
-import { HistoryGrid, RANGE_LABELS, RangePicker, StatsLine, useHistory, weeklyLabels, type Range, type Stats } from "../history-grid";
+import { HistoryGrid, RANGE_LABELS, RangePicker, StatsLine, useHistory, weeklyLabels, type Range, type Stats, type WeekCell } from "../history-grid";
 import type { Tier } from "../tier";
 
 type Data = {
   limited: boolean;
   weekly?: boolean;
-  rows: { user: { id: string; name: string; imageUrl: string | null }; me: boolean; start: string; cells: string; stats: Stats; streak?: { n: number; full: boolean; w?: boolean } | null; tier?: Tier | null }[];
+  rows: { user: { id: string; name: string; imageUrl: string | null }; me: boolean; start: string; cells: string; stats: Stats; streak?: { n: number; full: boolean; w?: boolean } | null; tier?: Tier | null; weeks?: WeekCell[] }[];
 };
 const LABELS: Record<Range, string> = { ...RANGE_LABELS, all: "Grup kurulduğundan beri" };
 
@@ -51,7 +51,7 @@ export function GroupHistory({ groupId, onClose }: { groupId: string; onClose: (
                 {/* Seri bu grubun okumalarından: ismin hemen sağında, alev içinde gün sayısı */}
                 <StreakFlame s={r.streak} className="relative -ml-2" big />
               </div>
-              <HistoryGrid start={r.start} cells={r.cells} frame={r.tier} weekly={data.weekly} />
+              <HistoryGrid start={r.start} cells={r.cells} frame={r.tier} weekCells={r.weeks} />
               <StatsLine stats={r.stats} />
             </div>
           ))}
