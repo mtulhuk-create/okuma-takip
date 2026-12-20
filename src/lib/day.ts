@@ -74,19 +74,32 @@ type Member = { userId: string; teamId: string | null; joinedAt: Date; user: { i
 
 /** Kişinin haftalık çubuğu: gün gün işaretler (sayfaya çevrilmiş), eser eser sınırlı okunan toplam, günlük hedef / alt sınır */
 function memberWeekBar(r: ReturnType<typeof rulesFor>, log: { books: unknown; pages: number; dayMarks?: unknown } | undefined, target: number, min: number, score: number, weekKey: string, closed: boolean) {
-  const bab = new Map(r.books.map((b) => [b.id, isBabBook(b.title, r.readUnit)]));
-  const logged = parseBookLogs(log?.books);
-  // Bir eserin fazlası diğerinin yerine sayılmaz: her eser en fazla kendi hedefi kadar
-  const total = logged.length ? logged.reduce((s, b) => s + toPages(Math.min(b.pages ?? 0, b.target || Infinity), b.bab ?? !!bab.get(b.id)), 0) : (log?.pages ?? 0);
+  const logged = new Map(parseBookLogs(log?.books).map((b) => [b.id, b]));
   const marks = parseDayMarks(log?.dayMarks);
-  const days = Array.from({ length: 7 }, (_, i) => {
-    const m = marks[shiftDayKey(weekKey, i - 6)];
-    const c = dayChoiceOf(m);
-    if (!m || !c) return { pages: null };
-    if (c === "none") return { pages: null, none: true };
-    return { pages: Object.entries(m.add).reduce((s, [id, n]) => s + toPages(n, !!bab.get(id)), 0) };
+  const dayMarks = Array.from({ length: 7 }, (_, i) => marks[shiftDayKey(weekKey, i - 6)]);
+  // Eser eser: her eser kendi günlük hedefi / alt sınırıyla boyanır (bir eserin fazlası diğerinin yerine sayılmaz).
+  // Gün yeşil = tüm eserler günlük hedefinde; turuncu = tüm eserler en az alt sınırında; değilse boş (hafta bitince kırmızı)
+  const books = r.books.length ? r.books : [{ id: "", targetPages: target, minPages: min }];
+  const perBook = books.map((b) => {
+    const lg = logged.get(b.id);
+    const bt = lg?.target || b.targetPages;
+    const bm = lg?.min ?? b.minPages;
+    // Eser kaydı olmayan eski tek eserli bildirim: kaydın toplamı
+    const pages = lg ? (lg.pages ?? 0) : books.length === 1 && log ? log.pages : 0;
+    const days = dayMarks.map((m) => {
+      const c = b.id ? m?.bc[b.id] : dayChoiceOf(m);
+      if (!m || !c) return { pages: null };
+      if (c === "none") return { pages: null, none: true };
+      return { pages: b.id ? (m.add[b.id] ?? 0) : Object.values(m.add).reduce((x, y) => x + y, 0) };
+    });
+    return weekBar({ days, total: pages, target: bt / 7, min: bm / 7, closed: false, full: bt > 0 && pages >= bt, atMin: bm > 0 && pages >= bm });
   });
-  return weekBar({ days, total, target: target / 7, min: min / 7, closed, full: !!log && target > 0 && score >= target, atMin: !!log && score >= min && min > 0 });
+  const full = !!log && target > 0 && score >= target;
+  return Array.from({ length: 7 }, (_, d) => {
+    if (full || perBook.every((x) => x[d] === "g")) return "g";
+    if (perBook.every((x) => x[d] === "g" || x[d] === "o")) return "o";
+    return closed ? "r" : ".";
+  }).join("");
 }
 
 /** Belirtilen günler için grubun okuma durumunu kategorilere ayırır (tek sorgu). */
