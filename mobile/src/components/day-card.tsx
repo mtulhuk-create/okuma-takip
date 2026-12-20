@@ -437,6 +437,7 @@ function OfflinePending({ groupId, dayKey }: { groupId: string; dayKey: string }
   );
 }
 
+const WEEK_DOW = ["Pz", "Pt", "Sa", "Ça", "Pe", "Cu", "Ct"];
 /** Okuyanların oranı: büyük bar + kısa sayı */
 function DayProgress({ card }: { card: Card }) {
   const c = useColors();
@@ -449,14 +450,27 @@ function DayProgress({ card }: { card: Card }) {
     <Row gap={8}>
       {card.weekBar?.length ? (
         // Haftalık: 7 gün bölümü, her bölümde kişilerin o günkü parçası kişi sırasıyla
-        <View style={{ flex: 1, height: 10, borderRadius: 5, overflow: "hidden", flexDirection: "row", gap: 2 }}>
-          {Array.from({ length: 7 }, (_, d) => (
-            <View key={d} style={{ flex: 1, flexDirection: "row", backgroundColor: c.muted }}>
-              {card.weekBar!.map((b, i) => (
-                <View key={i} style={{ flex: 1, backgroundColor: b[d] === "g" ? STATE.read : b[d] === "o" ? STATE.min : b[d] === "r" ? STATE.none : "transparent", borderLeftWidth: i ? 0.5 : 0, borderLeftColor: c.card + "99" }} />
-              ))}
-            </View>
-          ))}
+        <View style={{ flex: 1, gap: 2 }}>
+          <View style={{ height: 10, borderRadius: 5, overflow: "hidden", flexDirection: "row", gap: 2 }}>
+            {Array.from({ length: 7 }, (_, d) => (
+              <View key={d} style={{ flex: 1, flexDirection: "row", backgroundColor: c.muted }}>
+                {card.weekBar!.map((b, i) => (
+                  <View key={i} style={{ flex: 1, backgroundColor: b[d] === "g" ? STATE.read : b[d] === "o" ? STATE.min : b[d] === "r" ? STATE.none : "transparent", borderLeftWidth: i ? 0.5 : 0, borderLeftColor: c.card + "99" }} />
+                ))}
+              </View>
+            ))}
+          </View>
+          {/* Gün kısaltmaları: son bölüm hesap günü, bugün vurgulu */}
+          <View style={{ flexDirection: "row", gap: 2 }}>
+            {Array.from({ length: 7 }, (_, d) => {
+              const today = card.open && card.weekly ? 6 - card.weekly.daysLeft : -1;
+              return (
+                <Text key={d} style={{ flex: 1, textAlign: "center", fontSize: 8.5, lineHeight: 10, fontFamily: d === today ? fonts.bold : d === 6 ? fonts.semibold : fonts.regular, color: d === today ? c.primary : d === 6 ? c.foreground : c.mutedForeground }}>
+                  {WEEK_DOW[(new Date(Date.parse(card.dayKey)).getUTCDay() + d + 1) % 7]}
+                </Text>
+              );
+            })}
+          </View>
         </View>
       ) : (
       <View style={{ flex: 1, height: 10, borderRadius: 5, overflow: "hidden", flexDirection: "row", backgroundColor: c.muted }}>
