@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { BookHeart, BookOpen, Flame, Check, CheckCheck, ChevronRight, Clock, CloudOff, Info, Link2, Lock, Snail, Sparkles, X, type LucideIcon } from "lucide-react-native";
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, Text, TextInput, View, Platform, Vibration, Animated, useColorScheme, type StyleProp, type ViewStyle } from "react-native";
 import { useAction } from "@/lib/api";
 import { useOfflineQueue } from "@/lib/offline";
@@ -108,7 +108,7 @@ export function ReportControls({ groupId, card, compact, onDone }: { groupId: st
   return (
     <View style={{ gap: compact ? 6 : 8 }}>
       {card.weekly ? (
-        // Haftalık kart: eser eser okunan miktar − / + (5'er) ile girilir, "Kaydet" ile bildirilir
+        // Haftalık kart: eser eser okunan miktar − / + (5'er) ile girilir, son dokunuştan kısa süre sonra kendiliğinden kaydedilir
         <WeeklyInput key={me.books.map((b) => `${b.id}:${b.pages}`).join(",")} card={card} busy={busy("week")} disabled={action.isPending} onSave={(v) => send({ choice: "pages", bookPages: JSON.stringify(v) }, "week", false)} />
       ) : (
       <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 10 }}>
@@ -233,8 +233,19 @@ function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boole
   // Her eser kendi sınırıyla: bir eserin fazlası diğerinin yerine sayılmaz (sayılan = eserler hedefleriyle sınırlı)
   const counted = me.books.reduce((s, b) => s + toPages(Math.min(vals[b.id] ?? 0, b.target), b.bab), 0);
   const allTarget = me.books.every((b) => (vals[b.id] ?? 0) >= b.target);
-  const dirty = me.pages == null || me.books.some((b) => (vals[b.id] ?? 0) !== (b.pages ?? 0));
+  // Yalnızca değer değiştiyse (ilk açılışta sıfırlar kaydedilmez)
+  const dirty = me.books.some((b) => (vals[b.id] ?? 0) !== (b.pages ?? 0));
   const set = (id: string, v: number) => setVals((o) => ({ ...o, [id]: Math.max(0, Math.round(v)) }));
+  // Kendiliğinden kayıt: art arda basışlar tek kayıt olsun diye son dokunuştan 1 sn sonra
+  const save = useRef(onSave);
+  useEffect(() => {
+    save.current = onSave;
+  });
+  useEffect(() => {
+    if (!dirty || disabled) return;
+    const t = setTimeout(() => save.current(vals), 1000);
+    return () => clearTimeout(t);
+  }, [vals, dirty, disabled]);
   const tone = (v: number, b: { target: number; min: number }) => (v >= b.target ? STATE.read : v >= b.min ? STATE.min : STATE.none);
   const small = { fontFamily: fonts.regular, fontSize: 10, color: c.mutedForeground } as const;
   const strong = { fontFamily: fonts.bold, color: c.foreground } as const;
@@ -260,7 +271,7 @@ function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boole
       </Row>
       {help && (
         <Text style={{ ...small, backgroundColor: c.muted, borderRadius: 6, padding: 6 }}>
-          • − / + ile hafta boyunca okuduğunu eser eser gir, Kaydet&apos;e bas.{"\n"}• Okudum / Alt sınır {dayMode ? "bugünün okumasını haftaya ekler; tekrar basınca geri alınır" : "haftanın hedefini / alt sınırını tamamlar"}.{"\n"}• Hesap günü Okudum haftanın tamamını doldurur.{"\n"}• Her eser kendi alt sınırına ulaşmalı; bir eserin fazlası diğerinin yerine sayılmaz.
+          • − / + ile hafta boyunca okuduğunu eser eser gir; kendiliğinden kaydedilir.{"\n"}• Okudum / Alt sınır {dayMode ? "bugünün okumasını haftaya ekler; tekrar basınca geri alınır" : "haftanın hedefini / alt sınırını tamamlar"}.{"\n"}• Hesap günü Okudum haftanın tamamını doldurur.{"\n"}• Her eser kendi alt sınırına ulaşmalı; bir eserin fazlası diğerinin yerine sayılmaz.
         </Text>
       )}
       {me.books.map((b) => {
@@ -311,15 +322,10 @@ function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boole
         <Text style={small}>
           <Text style={strong}>{formatAmount(allTarget ? total : counted, me.unit)}</Text>/{formatAmount(me.target, me.unit)}
         </Text>
-        <Pressable
-          accessibilityLabel="Haftalık okumayı kaydet"
-          disabled={disabled || !dirty}
-          onPress={() => onSave(vals)}
-          style={({ pressed }) => [{ height: 26, borderRadius: 6, paddingHorizontal: 10, backgroundColor: c.primary, flexDirection: "row", alignItems: "center", gap: 3, opacity: disabled || !dirty ? 0.45 : 1 }, pressFx(pressed)]}
-        >
-          {busy ? <ActivityIndicator size="small" color="#fff" /> : <Check size={13} color="#fff" />}
-          <Text style={{ fontFamily: fonts.bold, fontSize: 11.5, color: "#fff" }}>Kaydet</Text>
-        </Pressable>
+        {/* Kayıt durumu (buton yok): kaydediliyor / kaydedildi */}
+        <View style={{ width: 16, alignItems: "center" }} accessibilityLabel={busy || dirty ? "Kaydediliyor" : "Kaydedildi"}>
+          {busy || dirty ? <ActivityIndicator size="small" color={c.mutedForeground} /> : me.pages != null ? <Check size={14} color={STATE.read} strokeWidth={3} /> : null}
+        </View>
       </Row>
     </View>
   );

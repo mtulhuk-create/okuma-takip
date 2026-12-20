@@ -95,7 +95,7 @@ function ReportControls({ groupId, card, onDone, compact }: { groupId: string; c
   return (
     <div className={compact ? "space-y-1.5" : "space-y-2"} onClick={(e) => e.stopPropagation()}>
       {card.weekly ? (
-        // Haftalık kart: eser eser okunan miktar − / + (5'er) ile girilir, "Kaydet" ile bildirilir
+        // Haftalık kart: eser eser okunan miktar − / + (5'er) ile girilir, son dokunuştan kısa süre sonra kendiliğinden kaydedilir
         <WeeklyInput key={me.books.map((b) => `${b.id}:${b.pages}`).join(",")} card={card} busy={busy === "week"} disabled={pending} onSave={(v) => send({ choice: "pages", bookPages: JSON.stringify(v) }, "week", false)} />
       ) : (
       <ul className="divide-y divide-border rounded-lg border border-border">
@@ -226,7 +226,18 @@ function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boole
   // Her eser kendi sınırıyla: bir eserin fazlası diğerinin yerine sayılmaz (sayılan = eserler hedefleriyle sınırlı)
   const counted = me.books.reduce((s, b) => s + toPages(Math.min(vals[b.id] ?? 0, b.target), b.bab), 0);
   const allTarget = me.books.every((b) => (vals[b.id] ?? 0) >= b.target);
-  const dirty = me.pages == null || me.books.some((b) => (vals[b.id] ?? 0) !== (b.pages ?? 0));
+  // Yalnızca değer değiştiyse (ilk açılışta sıfırlar kaydedilmez)
+  const dirty = me.books.some((b) => (vals[b.id] ?? 0) !== (b.pages ?? 0));
+  // Kendiliğinden kayıt: art arda basışlar tek kayıt olsun diye son dokunuştan 1 sn sonra
+  const save = useRef(onSave);
+  useEffect(() => {
+    save.current = onSave;
+  });
+  useEffect(() => {
+    if (!dirty || disabled) return;
+    const t = setTimeout(() => save.current(vals), 1000);
+    return () => clearTimeout(t);
+  }, [vals, dirty, disabled]);
   const [help, setHelp] = useState(false);
   const dayMode = w.daysLeft > 0;
   const tone = (v: number, b: { target: number; min: number }) => (v >= b.target ? "emerald" : v >= b.min ? "amber" : "rose");
@@ -244,7 +255,7 @@ function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boole
       </div>
       {help && (
         <ul className="list-disc rounded-md bg-muted px-4 py-1.5 text-[10px] leading-snug text-muted-foreground">
-          <li>− / + ile hafta boyunca okuduğunu eser eser gir, Kaydet&apos;e bas.</li>
+          <li>− / + ile hafta boyunca okuduğunu eser eser gir; kendiliğinden kaydedilir.</li>
           <li>Okudum / Alt sınır {dayMode ? "bugünün okumasını haftaya ekler; tekrar basınca geri alınır" : "haftanın hedefini / alt sınırını tamamlar"}.</li>
           <li>Hesap günü Okudum haftanın tamamını doldurur.</li>
           <li>Her eser kendi alt sınırına ulaşmalı; bir eserin fazlası diğerinin yerine sayılmaz.</li>
@@ -306,15 +317,10 @@ function WeeklyInput({ card, busy, disabled, onSave }: { card: Card; busy: boole
         <span className="shrink-0 text-[10.5px] tabular-nums text-muted-foreground" title="Sayılan: her eser en fazla kendi hedefi kadar">
           <b className="text-foreground">{formatAmount(allTarget ? total : counted, me.unit)}</b> / {formatAmount(me.target, me.unit)}
         </span>
-        <button
-          type="button"
-          disabled={disabled || !dirty}
-          onClick={() => onSave(vals)}
-          className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-primary px-2.5 text-[11px] font-bold text-primary-foreground disabled:opacity-50 ${press}`}
-        >
-          {busy ? <Spinner /> : <Check className="size-3.5" />}
-          Kaydet
-        </button>
+        {/* Kayıt durumu (buton yok): kaydediliyor / kaydedildi */}
+        <span className="flex w-4 shrink-0 justify-center" title={busy || dirty ? "Kaydediliyor" : "Kaydedildi"}>
+          {busy || dirty ? <Spinner /> : me.pages != null ? <Check className="size-3.5 text-emerald-600 dark:text-emerald-400" strokeWidth={3} /> : null}
+        </span>
       </div>
     </div>
   );
