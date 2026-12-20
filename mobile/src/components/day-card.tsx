@@ -447,6 +447,18 @@ function DayProgress({ card }: { card: Card }) {
   const seg = (n: number, color: string) => (n ? <View style={{ flex: n, backgroundColor: color }} /> : null);
   return (
     <Row gap={8}>
+      {card.weekBar?.length ? (
+        // Haftalık: 7 gün bölümü, her bölümde kişilerin o günkü parçası kişi sırasıyla
+        <View style={{ flex: 1, height: 10, borderRadius: 5, overflow: "hidden", flexDirection: "row", gap: 2 }}>
+          {Array.from({ length: 7 }, (_, d) => (
+            <View key={d} style={{ flex: 1, flexDirection: "row", backgroundColor: c.muted }}>
+              {card.weekBar!.map((b, i) => (
+                <View key={i} style={{ flex: 1, backgroundColor: b[d] === "g" ? STATE.read : b[d] === "o" ? STATE.min : b[d] === "r" ? STATE.none : "transparent", borderLeftWidth: i ? 0.5 : 0, borderLeftColor: c.card + "99" }} />
+              ))}
+            </View>
+          ))}
+        </View>
+      ) : (
       <View style={{ flex: 1, height: 10, borderRadius: 5, overflow: "hidden", flexDirection: "row", backgroundColor: c.muted }}>
         {/* Kefaret okuyanlar ayrı renkte */}
         {seg(kef, STATE.kefaret)}
@@ -455,6 +467,7 @@ function DayProgress({ card }: { card: Card }) {
         {seg(card.none.length, STATE.none)}
         {seg(card.pending.length, c.muted)}
       </View>
+      )}
       <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: c.foreground }}>
         {done}
         <Text style={{ fontFamily: fonts.semibold, color: c.mutedForeground }}>/{total}</Text>
