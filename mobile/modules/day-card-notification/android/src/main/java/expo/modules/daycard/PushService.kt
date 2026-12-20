@@ -50,6 +50,8 @@ object PushHandlers {
     d["done"]?.toIntOrNull()?.let { p.put("done", it) }
     d["total"]?.toIntOrNull()?.let { p.put("total", it) }
     d["kefCount"]?.toIntOrNull()?.let { p.put("kefCount", it) }
+    // Haftalık grupta kişi başına 7 parçalık çubuk
+    d["bar"]?.let { p.put("bar", it) }
     DayCardRenderer.render(context, p, silent = true)
   }
 

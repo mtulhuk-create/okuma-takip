@@ -105,7 +105,10 @@ class DayCardReceiver : BroadcastReceiver() {
     }
     p.put("kefaretOn", res.optInt("kefaret") > 0)
     // Grubun güncel durumu (üstteki çubuk)
-    res.optJSONObject("day")?.let { p.put("seg", it) }
+    res.optJSONObject("day")?.let {
+      p.put("seg", it)
+      if (it.has("bar")) p.put("bar", it.optString("bar"))
+    }
   }
 
   /** Kişinin çubuktaki yeri: bekliyor / kefaret / okudu / alt sınır / okumadı */
@@ -136,6 +139,8 @@ class DayCardReceiver : BroadcastReceiver() {
   /** Basınca çubuk hemen güncellensin; sunucu yanıtı gelince kesin sayılar yazılır */
   private fun moveMe(p: JSONObject, from: String, to: String) {
     if (from == to) return
+    // Haftalık çubukta yer haftalık sonuca göre; günlük basış kişiyi taşımaz (sunucu yanıtı çubuğu günceller)
+    if (p.optString("bar").isNotEmpty()) return
     val seg = DayCardRenderer.segments(p)
     if ((seg[from] ?: 0) <= 0) return
     seg[from] = seg.getValue(from) - 1

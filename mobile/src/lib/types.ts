@@ -136,7 +136,7 @@ export type DayCard = {
   /** Ayrıntı kapalı: read = bildirenler, pending = bildirmeyenler */
   simple?: boolean;
   /** Haftalık kart (eski sunucuda yok): hesap günü (0 = Pazar), hesaba kalan gün, günlük hedef / alt sınır */
-  weekly?: { weekDay: number; daysLeft: number; daily: number; dailyMin: number; today?: "all" | "min" | "none" | null; todayBooks?: Record<string, number | null> };
+  weekly?: { weekDay: number; daysLeft: number; daily: number; dailyMin: number; today?: "all" | "min" | "none" | null; todayBooks?: Record<string, number | null>; bar?: string[] };
 };
 
 export type Stats = { read: number; min: number; none: number; pages: number; minutes?: number };

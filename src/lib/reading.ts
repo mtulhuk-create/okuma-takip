@@ -84,7 +84,7 @@ function notifyMark(group: Group & { teams: Team[] }, userId: string, dayKey: st
         const kef = card.read.filter((p) => p.kefaret).length;
         const seg = { kef, read: card.read.length - kef, min: card.min.length, none: card.none.length, pending: card.pending.length };
         jobs.push(
-          pushData(members.map((m) => m.userId), { type: "card", groupId: group.id, dayKey, seg: JSON.stringify(seg), done: String(card.read.length + card.min.length), total: String(seg.kef + seg.read + seg.min + seg.none + seg.pending), kefCount: String(kef) }),
+          pushData(members.map((m) => m.userId), { type: "card", groupId: group.id, dayKey, seg: JSON.stringify(seg), done: String(card.read.length + card.min.length), total: String(seg.kef + seg.read + seg.min + seg.none + seg.pending), kefCount: String(kef), bar: card.weekly?.bar?.join(",") ?? "" }),
         );
       }
       // İşaretleyenin kendi cihazları: hatırlatmalar iptal, kartındaki seçili butonlar güncel
