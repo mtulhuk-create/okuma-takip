@@ -458,7 +458,7 @@ function DayProgress({ card }: { card: Card }) {
       title={`${card.read.length} okudu${kef ? ` (${kef} kefaret)` : ""} · ${card.min.length} alt sınır · ${card.none.length} okumadı · ${card.pending.length} bekleniyor`}
     >
       {card.weekBar?.length ? (
-        <WeekBar bars={card.weekBar} />
+        <WeekBar bars={card.weekBar} weekKey={card.dayKey} today={card.open && card.weekly ? 6 - card.weekly.daysLeft : -1} />
       ) : (
       <div className="flex h-2.5 flex-1 overflow-hidden rounded-full bg-muted">
         {/* Kefaret okuyanlar ayrı renkte: diğerlerinden fazlasını okudukları belli olsun */}
@@ -477,18 +477,29 @@ function DayProgress({ card }: { card: Card }) {
 }
 
 const WEEK_PART: Record<string, string> = { g: "bg-emerald-500", o: "bg-amber-500", r: "bg-rose-500" };
-const WEEK_DAY_NAMES = ["1. gün", "2. gün", "3. gün", "4. gün", "5. gün", "6. gün", "Hesap günü"];
-/** Haftalık çubuk: 7 gün bölümü, her bölümde kişilerin o günkü parçası kişi sırasıyla (yeşil hedef, turuncu alt sınır) */
-function WeekBar({ bars }: { bars: string[] }) {
+const DOW_SHORT = ["Pz", "Pt", "Sa", "Ça", "Pe", "Cu", "Ct"];
+/** Haftalık çubuğun d. bölümünün gün kısaltması (son bölüm hesap günü) */
+const weekDow = (weekKey: string, d: number) => DOW_SHORT[(new Date(Date.parse(weekKey)).getUTCDay() + d + 1) % 7];
+/** Haftalık çubuk: 7 gün bölümü, her bölümde kişilerin o günkü parçası kişi sırasıyla (yeşil hedef, turuncu alt sınır); altında gün kısaltması */
+function WeekBar({ bars, weekKey, today }: { bars: string[]; weekKey: string; today: number }) {
   return (
-    <div className="flex h-2.5 flex-1 gap-[2px] overflow-hidden rounded-full">
-      {Array.from({ length: 7 }, (_, d) => (
-        <div key={d} className="flex flex-1 bg-muted" title={WEEK_DAY_NAMES[d]}>
-          {bars.map((b, i) => (
-            <span key={i} className={`flex-1 ${WEEK_PART[b[d]] ?? ""} ${i ? "border-l border-card/60" : ""}`} />
-          ))}
-        </div>
-      ))}
+    <div className="flex flex-1 flex-col gap-0.5">
+      <div className="flex h-2.5 gap-[2px] overflow-hidden rounded-full">
+        {Array.from({ length: 7 }, (_, d) => (
+          <div key={d} className="flex flex-1 bg-muted" title={d === 6 ? `${weekDow(weekKey, d)} · hesap günü` : weekDow(weekKey, d)}>
+            {bars.map((b, i) => (
+              <span key={i} className={`flex-1 ${WEEK_PART[b[d]] ?? ""} ${i ? "border-l border-card/60" : ""}`} />
+            ))}
+          </div>
+        ))}
+      </div>
+      <div className="flex gap-[2px]">
+        {Array.from({ length: 7 }, (_, d) => (
+          <span key={d} className={`flex-1 text-center text-[8.5px] leading-none ${d === today ? "font-bold text-primary" : d === 6 ? "font-semibold text-foreground" : "text-muted-foreground"}`}>
+            {weekDow(weekKey, d)}
+          </span>
+        ))}
+      </div>
     </div>
   );
 }
