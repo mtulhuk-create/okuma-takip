@@ -188,7 +188,7 @@ export function GroupForm({ group, onSubmit, submitting, submitLabel }: { group?
         hint="Türkiye saati"
         summary={
           weekly
-            ? `Haftalık · ${DAY_NAMES[weekDay]} ${time(deadlineMinute)}${reminderHours ? ` · her gün ${reminderHours} sa önce hatırlatma` : ""}`
+            ? `Haftalık · ${DAY_NAMES[weekDay]}${deadlineMinute < 360 ? " gecesi" : ""} ${time(deadlineMinute)}${reminderHours ? ` · her gün ${reminderHours} sa önce hatırlatma` : ""}`
             : `${time(startMinute)} – ${deadlineMinute <= startMinute ? "ertesi gün " : ""}${time(deadlineMinute)}${reminderHours ? ` · ${reminderHours} sa önce uyarı` : " · uyarı kapalı"}`
         }
         collapsible={edit}
@@ -216,7 +216,7 @@ export function GroupForm({ group, onSubmit, submitting, submitLabel }: { group?
               </Row>
             </View>
             <Row>
-              <TimeField label={`Son bildirim (${DAY_NAMES[weekDay]})`} minute={deadlineMinute} onChange={setDeadlineMinute} />
+              <TimeField label={`Son bildirim (${DAY_NAMES[weekDay]}${deadlineMinute < 360 ? " gecesi" : ""})`} minute={deadlineMinute} onChange={setDeadlineMinute} />
             </Row>
           </>
         ) : (
@@ -237,7 +237,7 @@ export function GroupForm({ group, onSubmit, submitting, submitLabel }: { group?
         </View>
         {weekly ? (
           <Muted>
-            Hafta her {DAY_NAMES[weekDay]} {time(deadlineMinute)}&apos;de kapanır ve yenisi başlar. Haftalık hedef günlük hedefin 7 katıdır; okunan sayfalar hafta boyunca haftalık karta eklenir. Her gün günlük hedef,
+            Hafta her {DAY_NAMES[weekDay]}{deadlineMinute < 360 ? " gecesi" : ""} {time(deadlineMinute)}&apos;de kapanır{deadlineMinute < 360 ? ` (${DAY_NAMES[weekDay]} günü dahil)` : ""} ve yenisi başlar. Haftalık hedef günlük hedefin 7 katıdır; okunan sayfalar hafta boyunca haftalık karta eklenir. Her gün günlük hedef,
             hesaba kalan gün ve haftalık toplam hatırlatılır. Kefaret, seri ve rozetler hafta hafta sayılır.
           </Muted>
         ) : (

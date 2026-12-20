@@ -147,7 +147,7 @@ export type HistoryRange = "7d" | "1m" | "3m" | "1y" | "all";
 export type MyHistory = { all: (HistoryRow & { streak?: number; fullStreak?: number }) | null; groups: (HistoryRow & { streak?: number; fullStreak?: number; tier?: Tier | null; weekly?: boolean; group: { id: string; name: string } })[] };
 /** Okuma serisi (3 gün ve üstü); full: tam okuma serisi */
 export type StreakTag = { n: number; full: boolean; w?: boolean };
-export type GroupHistory = { limited: boolean; rows: (HistoryRow & { user: PublicUser; me: boolean; streak?: StreakTag | null; tier?: Tier | null })[] };
+export type GroupHistory = { limited: boolean; weekly?: boolean; rows: (HistoryRow & { user: PublicUser; me: boolean; streak?: StreakTag | null; tier?: Tier | null })[] };
 export type PenaltyStatus = "UNPAID" | "IN_DUE" | "PAID" | "WAIVED";
 export type Penalty = { id: string; userId: string; dayKey: string; amount: number; originalAmount?: number | null; pagesRead: number; requiredPages: number; status: PenaltyStatus; user?: PublicUser };
 export type DueStatus = "PENDING" | "SUBMITTED" | "OVERDUE" | "CONFIRMED" | "EXPIRED" | "CANCELLED";

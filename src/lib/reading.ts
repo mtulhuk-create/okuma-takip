@@ -7,7 +7,7 @@ import { fcmEnabled, pushData } from "./fcm";
 import { shownName } from "./names";
 import { notifyUsers } from "./notify";
 import { ALL_BOOKS_ID, BAB_PER_PAGE, MINUTE_STEP, formatAmount, isBabBook, kefaretStep, logPages, parseBookLogs, penaltyFor, rulesFor, parseDayMarks, scorePages, splitKefaret, todayBookPages, toPages, WEEK_DAYS, type BookLog, type DayChoice, type DayMark, type ReadUnit } from "./rules";
-import { DAY, MIN, dayKeyFromUtcMidnight, openPeriod, periodFor } from "./schedule";
+import { openPeriod, periodFor, readingDay } from "./schedule";
 
 /** all/min/none: tüm eserler için · pages: toplam sayfa (eserlere sırayla dağıtılır) · book: tek eser */
 export type ReportChoice = "all" | "min" | "none" | "pages" | "kefaret";
@@ -46,9 +46,9 @@ type MarkLog = Parameters<typeof markLabel>[0] & { id: string; updatedAt: Date; 
  * okumasını gösterir (bugün eklenen miktar); hesap günü ve günlük grupta kaydın kendisi.
  * "*": eski telefonların "Tüm eserler" satırı (toplam, sayfa olarak).
  */
-export function cardBooks(group: { periodType?: string | null; tzOffset: number }, dayKey: string, log: { books: unknown; pages: number; dayMarks?: unknown } | null, now = new Date()) {
+export function cardBooks(group: { periodType?: string | null; tzOffset: number; deadlineMinute: number }, dayKey: string, log: { books: unknown; pages: number; dayMarks?: unknown } | null, now = new Date()) {
   const logged = parseBookLogs(log?.books);
-  const localDay = dayKeyFromUtcMidnight(Math.floor((now.getTime() + group.tzOffset * MIN) / DAY) * DAY);
+  const localDay = readingDay(now, group);
   const dayMode = group.periodType === "WEEKLY" && localDay < dayKey;
   const books = dayMode ? todayBookPages(logged, parseDayMarks(log?.dayMarks)[localDay]) : logged.map((b) => ({ id: b.id, pages: b.pages }));
   if (!log || logged.length < 2) return books;
@@ -170,7 +170,7 @@ export async function submitReading(userId: string, groupId: string, input: Repo
   // Hesap günü basılırsa haftanın tamamı dolar (eksik kalan fark eklenir; geri alınca yalnızca o fark çıkar).
   // Okumadım hiçbir zaman haftanın girilmiş sayfalarını silmez: "bugün okumadım" olarak işaretlenir.
   const at = input.at ?? now;
-  const localDay = dayKeyFromUtcMidnight(Math.floor((at.getTime() + member.group.tzOffset * MIN) / DAY) * DAY);
+  const localDay = readingDay(at, member.group);
   const weekBook = !!input.bookId && !!input.bookChoice;
   const weekWhole = !input.bookId && (input.choice === "all" || input.choice === "min" || input.choice === "none");
   if (rules.weekly && (weekBook || weekWhole)) {
