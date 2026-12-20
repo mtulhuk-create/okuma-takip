@@ -17,6 +17,8 @@ export type DayCardPayload = {
   kefCount: number;
   /** Gün çubuğu bölümleri (kişi sayısı) */
   seg: { kef: number; read: number; min: number; none: number; pending: number };
+  /** Haftalık: kişi başına 7 parçalık çubuk ("GOEEEEE,..."), yoksa boş */
+  bar?: string;
   books: DayCardBook[];
   /** Widget'taki isimler: ad ve durum (kef / read / min / none / pending) */
   people?: { n: string; s: string }[];
