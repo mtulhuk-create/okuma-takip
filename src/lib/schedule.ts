@@ -59,9 +59,26 @@ export function alignKey(key: string, g: Pick<GroupSchedule, "periodType" | "wee
   return shiftDayKey(key, ((g.weekDay ?? 5) - wd + 7) % 7);
 }
 
+/**
+ * Haftalıkta son saatin hesap günü gece yarısından itibaren dakikası. 00:00–05:59 hesap gününün gecesi sayılır
+ * ("Cuma 00:00" = Cuma'yı Cumartesi'ye bağlayan gece; yoksa Cuma günü bir sonraki haftaya düşerdi).
+ */
+export const WEEK_NIGHT_MINUTE = 360;
+export const weekDeadlineMinute = (deadlineMinute: number) => deadlineMinute + (deadlineMinute < WEEK_NIGHT_MINUTE ? 1440 : 0);
+
+/**
+ * Okuma günü (yerel takvim günü anahtarı). Haftalık grupta gün sınırı son saattir: son saat 00:00 ise
+ * takvim günü, 01:30 ise gece 01:30'a kadar önceki gün, 22:00 ise 22:00'den sonrası ertesi gün sayılır.
+ */
+export function readingDay(now: Date, g: Pick<GroupSchedule, "tzOffset" | "deadlineMinute" | "periodType">) {
+  const local = now.getTime() + g.tzOffset * MIN;
+  if (!isWeekly(g)) return dayKeyFromUtcMidnight(Math.floor(local / DAY) * DAY);
+  return dayKeyFromUtcMidnight(Math.floor((local - weekDeadlineMinute(g.deadlineMinute) * MIN) / DAY) * DAY + DAY);
+}
+
 /** Haftalık dönem: hesap gününün son bildirim saatinde biter, 7 gün önce (önceki haftanın bitişinde) başlar */
 function weekPeriod(key: string, g: GroupSchedule): Period {
-  const deadlineMs = utcMidnightFromKey(key) + g.deadlineMinute * MIN - g.tzOffset * MIN;
+  const deadlineMs = utcMidnightFromKey(key) + weekDeadlineMinute(g.deadlineMinute) * MIN - g.tzOffset * MIN;
   return { dayKey: key, start: new Date(deadlineMs - 7 * DAY), deadline: new Date(deadlineMs), nextStart: new Date(deadlineMs) };
 }
 
@@ -136,9 +153,9 @@ const MONTHS_TR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temm
 export const DAY_NAMES = DAYS_TR;
 
 /** Haftalık dönemde hesap gününe kalan gün (bugün hesap günüyse 0) */
-export function daysLeftInWeek(now: Date, p: Period, tzOffset: number) {
-  const today = Math.floor((now.getTime() + tzOffset * MIN) / DAY);
-  return Math.max(0, Math.round(utcMidnightFromKey(p.dayKey) / DAY) - today);
+export function daysLeftInWeek(now: Date, p: Period, g: Pick<GroupSchedule, "tzOffset" | "deadlineMinute" | "periodType">) {
+  const today = utcMidnightFromKey(readingDay(now, g)) / DAY;
+  return Math.max(0, Math.round(utcMidnightFromKey(p.dayKey) / DAY - today));
 }
 
 /** Haftalık kart başlığı: "13 – 19 Aralık" (ay değişirse "28 Kasım – 4 Aralık") */

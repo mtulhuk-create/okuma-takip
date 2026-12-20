@@ -9,6 +9,8 @@ import { useEffect, useRef, useState } from "react";
 
 export type Range = "7d" | "1m" | "3m" | "1y" | "all";
 export const RANGE_LABELS: Record<Range, string> = { "7d": "Son 7 gün", "1m": "Son 1 ay", "3m": "Son 3 ay", "1y": "Son 1 yıl", all: "Üye olduğumdan beri" };
+/** Haftalık grupta en kısa aralık son 4 haftadır (tam haftalar) */
+export const weeklyLabels = (l: Record<Range, string>, weekly?: boolean): Record<Range, string> => (weekly ? { ...l, "7d": "Son 4 hafta" } : l);
 export type Stats = { read: number; min: number; none: number; pages: number; minutes?: number };
 
 const COLOR: Record<string, string> = {
@@ -42,8 +44,32 @@ function weeksOf(start: string, cells: string) {
 
 /** Gün durumları kartın genişliğini boşluksuz doldurur: 7 gün şerit, 1 ay takvim, daha uzun aralık haftalık ısı haritası */
 /** frame: ekip çerçevesi (altın / gümüş / bronz) kutucukların çevresinde; gruba özel */
-export function HistoryGrid({ start, cells, frame }: { start: string; cells: string; frame?: Tier | null }) {
+export function HistoryGrid({ start, cells, frame, weekly }: { start: string; cells: string; frame?: Tier | null; weekly?: boolean }) {
   const fr = frame ? CELL_FRAME[frame] : "";
+  // Haftalık grup: her satır grubun bir haftası (hesap gününün ertesinden hesap gününe); gelecek günler boş
+  if (weekly && cells.length > 7 && cells.length <= 42) {
+    const total = Math.ceil(cells.length / 7) * 7;
+    const days = Array.from({ length: total }, (_, i) => ({ key: addDays(start, i), c: i < cells.length ? cells[i] : "x", today: i === cells.length - 1 }));
+    return (
+      <div className="grid grid-cols-7 gap-1">
+        {days.slice(0, 7).map((d, i) => (
+          <span key={d.key} className={`text-center text-[10px] font-semibold leading-none ${i === 6 ? "text-primary" : "text-muted-foreground"}`} title={i === 6 ? "Hesap günü" : undefined}>
+            {DOW[new Date(Date.parse(d.key)).getUTCDay()]}
+          </span>
+        ))}
+        {days.map(({ key, c, today }, i) => (
+          <span
+            key={key}
+            title={`${fmt(key)} · ${c === "x" ? "Henüz gelmedi" : TITLE[c]}${i % 7 === 6 ? " · hesap günü" : ""}`}
+            className={`relative flex h-6 items-center justify-center rounded-md text-[11px] font-semibold ${COLOR[c]} ${TEXT[c]} ${c !== "-" && c !== "x" ? fr : ""} ${today ? "outline-2 outline-offset-1 outline-primary/60" : ""}`}
+          >
+            {Number(key.slice(8))}
+            {frame && c !== "-" && c !== "x" && <EdgeNotches tier={frame} offset={0.375} />}
+          </span>
+        ))}
+      </div>
+    );
+  }
   if (cells.length <= 14) {
     return (
       <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))` }}>

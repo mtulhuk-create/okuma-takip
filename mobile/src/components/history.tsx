@@ -11,6 +11,8 @@ import { StreakFlame } from "./day-card";
 import { Avatar, Card, EdgeNotches, Muted, Row, TIER_COLORS, type Tier } from "./ui";
 
 export const RANGE_LABELS: Record<HistoryRange, string> = { "7d": "Son 7 gün", "1m": "Son 1 ay", "3m": "Son 3 ay", "1y": "Son 1 yıl", all: "Üye olduğumdan beri" };
+/** Haftalık grupta en kısa aralık son 4 haftadır (tam haftalar) */
+const weeklyLabels = (l: Record<HistoryRange, string>, weekly?: boolean): Record<HistoryRange, string> => (weekly ? { ...l, "7d": "Son 4 hafta" } : l);
 const DOW = ["Pz", "Pt", "Sa", "Ça", "Pe", "Cu", "Ct"];
 const MONTHS = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
 const addDays = (key: string, n: number) => new Date(Date.parse(key) + n * 86_400_000).toISOString().slice(0, 10);
@@ -44,6 +46,7 @@ export function HistoryGrid({
   colorOf,
   labelOf,
   frame,
+  weekly,
 }: {
   start: string;
   cells: string;
@@ -51,6 +54,8 @@ export function HistoryGrid({
   labelOf?: (ch: string, i: number) => string | null;
   /** Ekip çerçevesi (gruba özel) kutucukların çevresinde */
   frame?: Tier | null;
+  /** Haftalık grup: her satır grubun bir haftası (son sütun hesap günü) */
+  weekly?: boolean;
 }) {
   const c = useColors();
   // Kutucuklarda yalnızca ince halka; tüm çerçevelerde aynı kalınlık
@@ -62,6 +67,38 @@ export function HistoryGrid({
   const strong = (ch: string) => (colorOf ? ch >= "3" : "rknm".includes(ch));
   const [width, setWidth] = useState(0);
   const todayRing = { borderWidth: 2, borderColor: c.primary + "99" };
+  if (weekly && cells.length > 7 && cells.length <= 42) {
+    const total = Math.ceil(cells.length / 7) * 7;
+    const days = Array.from({ length: total }, (_, i) => ({ key: addDays(start, i), c: i < cells.length ? cells[i] : "x", today: i === cells.length - 1 }));
+    return (
+      <View style={{ gap: 4 }}>
+        <Row gap={4}>
+          {days.slice(0, 7).map((d, i) => (
+            <Text key={d.key} style={{ flex: 1, textAlign: "center", fontFamily: fonts.semibold, fontSize: 10, color: i === 6 ? c.primary : c.mutedForeground }}>
+              {DOW[new Date(Date.parse(d.key)).getUTCDay()]}
+            </Text>
+          ))}
+        </Row>
+        {Array.from({ length: total / 7 }, (_, w) => (
+          <Row key={w} gap={4}>
+            {days.slice(w * 7, w * 7 + 7).map(({ key, c: ch, today }) => (
+              <View
+                key={key}
+                style={[
+                  { flex: 1, height: 24, borderRadius: 6, backgroundColor: color(ch), borderWidth: ch === "p" ? 1 : 0, borderColor: c.mutedForeground, alignItems: "center", justifyContent: "center" },
+                  fr(ch),
+                  today && todayRing,
+                ]}
+              >
+                <Text style={{ fontFamily: fonts.semibold, fontSize: 11, color: strong(ch) ? "#fff" : ch === "x" ? c.mutedForeground + "66" : c.mutedForeground }}>{Number(key.slice(8))}</Text>
+                {frame && fr(ch) && <EdgeNotches tier={frame} bw={today ? 2 : 0.75} />}
+              </View>
+            ))}
+          </Row>
+        ))}
+      </View>
+    );
+  }
   if (cells.length <= 14) {
     return (
       <Row gap={4}>
@@ -373,7 +410,7 @@ export function MyHistorySection() {
     <Card style={{ gap: 6, paddingHorizontal: 10, paddingVertical: 8, opacity: (view === "read" ? isFetching : kh.isFetching) ? 0.7 : 1 }}>
       <Row gap={6}>
         <View style={{ flex: 1, flexDirection: "row" }}>
-          <RangePicker value={range} onChange={setRange} small />
+          <RangePicker value={range} onChange={setRange} small labels={weeklyLabels(RANGE_LABELS, view === "read" && !!groupRow && !!(row as { weekly?: boolean }).weekly)} />
         </View>
         {kazaOn && hasRead && <ModeSwitch value={mode} onChange={setMode} />}
         <View style={{ flex: 1, flexDirection: "row", justifyContent: "flex-end" }}>
@@ -394,7 +431,7 @@ export function MyHistorySection() {
       </Row>
       {view === "read" && row ? (
         <>
-          <HistoryGrid start={row.start} cells={row.cells} frame={groupRow?.tier} />
+          <HistoryGrid start={row.start} cells={row.cells} frame={groupRow?.tier} weekly={!!groupRow && !!(row as { weekly?: boolean }).weekly} />
           <StatsLine stats={row.stats} />
         </>
       ) : k ? (
@@ -449,7 +486,7 @@ export function GroupHistoryModal({ groupId, visible, onClose }: { groupId: stri
             </Pressable>
           </Row>
           <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }}>
-            <RangePicker value={range} onChange={setRange} labels={{ ...RANGE_LABELS, all: "Grup kurulduğundan beri" }} />
+            <RangePicker value={range} onChange={setRange} labels={weeklyLabels({ ...RANGE_LABELS, all: "Grup kurulduğundan beri" }, data?.weekly)} />
             {data?.limited && (
               <Row style={{ alignItems: "flex-start", backgroundColor: c.muted, borderRadius: 10, padding: 10 }}>
                 <EyeOff size={15} color={c.mutedForeground} />
@@ -469,7 +506,7 @@ export function GroupHistoryModal({ groupId, visible, onClose }: { groupId: stri
                     <StreakFlame s={r.streak} inline />
                   </View>
                 </Row>
-                <HistoryGrid start={r.start} cells={r.cells} frame={r.tier} />
+                <HistoryGrid start={r.start} cells={r.cells} frame={r.tier} weekly={data?.weekly} />
                 <StatsLine stats={r.stats} />
               </View>
             ))}

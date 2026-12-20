@@ -5,7 +5,7 @@ import { getDb } from "./db";
 import { BAB_PER_PAGE, dayChoiceOf, parseDayMarks, scorePages, todayBookPages, categoryOf, isBabBook, kefaretStep, parseBookLogs, penaltyFor, rulesFor, splitKefaret, teamTiers, toPages, type BookLog, type ReadUnit, type Tier } from "./rules";
 import { activeBadges, type BadgeTag } from "./badges";
 import { memberStreaks, streakTag } from "./history";
-import { DAY, MIN, dayKeyFromUtcMidnight, daysLeftInWeek, isWeekly, periodFor } from "./schedule";
+import { daysLeftInWeek, isWeekly, periodFor, readingDay } from "./schedule";
 
 /** tier: ekip hiyerarşisi çerçevesi (gruba özel) */
 export type DayPerson = { id: string; name: string; imageUrl: string | null; initial?: string; pages: number | null; required: number; unit?: ReadUnit; kefaret?: number; tier?: Tier; streak?: { n: number; full: boolean; w?: boolean }; badge?: BadgeTag };
@@ -89,7 +89,7 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
   const badges = dayKeys.length && group.badgesEnabled && members.some((m) => m.userId === meId) ? await activeBadges(group) : null;
   const cards: Record<string, DayCard> = {};
   // Haftalık grupta bugünün (yerel) günü: hesap gününden önce kişiler o günkü işaretine göre gösterilir
-  const todayKey = dayKeyFromUtcMidnight(Math.floor((now.getTime() + group.tzOffset * MIN) / DAY) * DAY);
+  const todayKey = readingDay(now, group);
   for (const dayKey of dayKeys) {
     const p = periodFor(dayKey, group);
     const open = now >= p.start && now < p.deadline;
@@ -104,11 +104,11 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
       const min = log ? log.minPages : r.minPages;
       if (m.userId === meId && isWeekly(group)) {
         // Bugün butonla ne işaretlendi (Okudum / Alt sınır / Okumadım o günün okumasıdır)
-        const today = dayKeyFromUtcMidnight(Math.floor((now.getTime() + group.tzOffset * MIN) / DAY) * DAY);
+        const today = todayKey;
         const mark = parseDayMarks(log?.dayMarks)[today];
         card.weekly = {
           weekDay: group.weekDay,
-          daysLeft: daysLeftInWeek(now, p, group.tzOffset),
+          daysLeft: daysLeftInWeek(now, p, group),
           daily: r.daily.target,
           dailyMin: r.daily.min,
           today: mark && mark.c !== "mix" ? mark.c : null,
@@ -178,7 +178,7 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
       Object.assign(card, { read: reported, min: [], none: [], pending: notReported, simple: true });
     }
     // Üye olmayan (önizleme) için de haftalık olduğu bilinsin
-    if (isWeekly(group) && !card.weekly) card.weekly = { weekDay: group.weekDay, daysLeft: daysLeftInWeek(now, p, group.tzOffset), daily: 0, dailyMin: 0 };
+    if (isWeekly(group) && !card.weekly) card.weekly = { weekDay: group.weekDay, daysLeft: daysLeftInWeek(now, p, group), daily: 0, dailyMin: 0 };
     cards[dayKey] = card;
   }
   return cards;

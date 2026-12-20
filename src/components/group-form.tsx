@@ -270,7 +270,7 @@ export function GroupForm({ group }: { group?: Group & { teams?: Team[] } }) {
         hint="Türkiye saati"
         summary={
           weekly
-            ? `Haftalık · ${DAY_NAMES[weekDay]} ${minuteToTime(deadline)}${reminderHours ? ` · her gün ${reminderHours} sa önce hatırlatma` : ""}`
+            ? `Haftalık · ${DAY_NAMES[weekDay]}${deadline < 360 ? " gecesi" : ""} ${minuteToTime(deadline)}${reminderHours ? ` · her gün ${reminderHours} sa önce hatırlatma` : ""}`
             : `${minuteToTime(start)} – ${nextDay ? "ertesi gün " : ""}${minuteToTime(deadline)}${reminderHours ? ` · ${reminderHours} sa önce uyarı` : " · uyarı kapalı"}`
         }
         collapsible={edit}
@@ -308,7 +308,7 @@ export function GroupForm({ group }: { group?: Group & { teams?: Team[] } }) {
               </div>
             </div>
             <div>
-              <label className="label">Son bildirim saati ({DAY_NAMES[weekDay]})</label>
+              <label className="label">Son bildirim saati ({DAY_NAMES[weekDay]}{deadline < 360 ? " gecesi" : ""})</label>
               <input type="time" required className="input h-12 text-lg font-semibold" value={minuteToTime(deadline)} onChange={(e) => setDeadline(timeToMinute(e.target.value) ?? deadline)} />
             </div>
           </>
@@ -344,7 +344,7 @@ export function GroupForm({ group }: { group?: Group & { teams?: Team[] } }) {
         </div>
         {weekly ? (
           <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
-            Hafta her <b className="text-foreground">{DAY_NAMES[weekDay]} {minuteToTime(deadline)}</b>&apos;de kapanır ve yenisi başlar. Haftalık hedef günlük hedefin 7 katıdır; okunan sayfalar hafta boyunca
+            Hafta her <b className="text-foreground">{DAY_NAMES[weekDay]}{deadline < 360 ? " gecesi" : ""} {minuteToTime(deadline)}</b>&apos;de kapanır{deadline < 360 ? ` (${DAY_NAMES[weekDay]} günü dahil)` : ""} ve yenisi başlar. Haftalık hedef günlük hedefin 7 katıdır; okunan sayfalar hafta boyunca
             haftalık karta eklenir. Her gün günlük hedef, hesaba kalan gün ve haftalık toplam hatırlatılır. Kefaret, seri ve rozetler hafta hafta sayılır.
           </p>
         ) : (

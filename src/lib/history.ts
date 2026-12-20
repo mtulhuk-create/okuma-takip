@@ -2,7 +2,7 @@ import "server-only";
 import { getDb } from "./db";
 import { withShownName } from "./names";
 import { teamTiers, categoryOf, dayChoiceOf, parseDayMarks, scorePages } from "./rules";
-import { MIN, DAY, alignKey, currentPeriod, dayKeyFromUtcMidnight, isWeekly, periodDays, periodFor, shiftDayKey, shiftPeriodKey } from "./schedule";
+import { alignKey, readingDay, currentPeriod, isWeekly, periodDays, periodFor, shiftDayKey, shiftPeriodKey } from "./schedule";
 
 export type HistoryRange = "7d" | "1m" | "3m" | "1y" | "all";
 export const RANGES: Record<HistoryRange, { label: string; days: number }> = {
@@ -142,9 +142,9 @@ function row(g: G, joinedAt: Date, startKey: string, endKey: string, logs: Map<s
  * Seri ve sayımlar hafta üzerinden hesaplanır; yalnızca gösterim günlüktür (eski uygulamalar da aynı ızgarayı çizer).
  */
 const MARK_CELL = { all: "r", min: "m", none: "n" } as const;
-function daily<T extends HistoryRow>(r: T, tzOffset: number, now: Date, logs?: Map<string, Log>): T {
+function daily<T extends HistoryRow>(r: T, g: G, now: Date, logs?: Map<string, Log>): T {
   if (!r.step || r.step === 1) return r;
-  const today = dayKeyFromUtcMidnight(Math.floor((now.getTime() + tzOffset * MIN) / DAY) * DAY);
+  const today = readingDay(now, g);
   const start = shiftDayKey(r.start, 1 - r.step);
   let cells = "";
   for (let i = 0; i < r.cells.length * r.step; i++) {
@@ -154,8 +154,9 @@ function daily<T extends HistoryRow>(r: T, tzOffset: number, now: Date, logs?: M
     const week = r.cells[w];
     const key = shiftDayKey(r.start, w * r.step);
     let c = week;
-    if (day < key && week !== "-") {
-      const mark = dayChoiceOf(parseDayMarks(logs?.get(key)?.dayMarks)[day]);
+    if (week !== "-" && (day < key || (week !== "r" && week !== "k"))) {
+      // Son saat değişikliğinden önce hesap gününün işareti bir sonraki haftanın kaydına yazılmış olabilir
+      const mark = dayChoiceOf(parseDayMarks(logs?.get(key)?.dayMarks)[day] ?? parseDayMarks(logs?.get(shiftDayKey(key, r.step))?.dayMarks)[day]);
       if (mark) c = MARK_CELL[mark];
     }
     cells += c;
@@ -164,6 +165,8 @@ function daily<T extends HistoryRow>(r: T, tzOffset: number, now: Date, logs?: M
 }
 
 function startFor(range: HistoryRange, endKey: string, since: Date, g: G) {
+  // Haftalık grupta en kısa aralık son 4 hafta (tam haftalar: ilk hücre 3 hafta önceki haftanın ilk günü)
+  if (range === "7d" && isWeekly(g)) return shiftPeriodKey(endKey, -3, g);
   const sinceKey = currentPeriod(since, g).dayKey;
   const byRange = shiftDayKey(endKey, -(RANGES[range].days - 1));
   return range === "all" ? (sinceKey > byRange ? sinceKey : byRange) : byRange;
@@ -184,6 +187,7 @@ export async function getMyHistory(userId: string, range: HistoryRange) {
     ? await db.readingLog.findMany({ where: { userId, groupId: { in: plans.map((p) => p.m.groupId) }, dayKey: { gte: minKey } } })
     : [];
   const full: HistoryRow[] = [];
+  const plain7: HistoryRow[] = [];
   const groups = plans.map(({ m, endKey, startKey, streakKey }) => {
     const mine = new Map(logs.filter((l) => l.groupId === m.groupId).map((l) => [l.dayKey, l]));
     const long = row(m.group, m.joinedAt, streakKey, endKey, mine, now);
@@ -192,11 +196,15 @@ export async function getMyHistory(userId: string, range: HistoryRange) {
     const tier = (m.teamId && teamTiers(m.group).get(m.teamId)) || null;
     // Grupta seriler kapalıysa seri gösterilmez
     const on = m.group.streaksEnabled;
-    return { group: { id: m.group.id, name: m.group.name }, ...daily(row(m.group, m.joinedAt, startKey, endKey, mine, now), m.group.tzOffset, now, mine), weekly: isWeekly(m.group), streak: on ? streakOf(long.cells) : 0, fullStreak: on ? fullStreakOf(long.cells) : 0, tier };
+    const shown = daily(row(m.group, m.joinedAt, startKey, endKey, mine, now), m.group, now, mine);
+    // Tüm gruplar birleşiminde haftalık grup da diğerleri gibi son 7 günle katılır
+    const plain = range === "7d" && isWeekly(m.group) ? daily(row(m.group, m.joinedAt, shiftPeriodKey(endKey, -1, m.group), endKey, mine, now), m.group, now, mine) : shown;
+    plain7.push(range === "7d" && plain.cells.length > 7 ? { ...plain, start: shiftDayKey(plain.start, plain.cells.length - 7), cells: plain.cells.slice(-7) } : plain);
+    return { group: { id: m.group.id, name: m.group.name }, ...shown, weekly: isWeekly(m.group), streak: on ? streakOf(long.cells) : 0, fullStreak: on ? fullStreakOf(long.cells) : 0, tier };
   });
 
   const allCells = groups.length ? combine(full).cells : "";
-  const all = groups.length ? { ...combine(groups), streak: streakOf(allCells), fullStreak: fullStreakOf(allCells) } : null;
+  const all = groups.length ? { ...combine(plain7), streak: streakOf(allCells), fullStreak: fullStreakOf(allCells) } : null;
   return { range, all, groups };
 }
 
@@ -222,7 +230,7 @@ export async function getGroupHistory(groupId: string, userId: string, range: Hi
     return {
       user: withShownName(m.user, group.nameDisplay),
       me: m.userId === userId,
-      ...daily(row(group, m.joinedAt, startKey, endKey, mine, now), group.tzOffset, now, mine),
+      ...daily(row(group, m.joinedAt, startKey, endKey, mine, now), group, now, mine),
       streak: streakTag(streaks.get(m.userId), group.streaksEnabled),
       tier: (m.teamId && tiers.get(m.teamId)) || null,
     };

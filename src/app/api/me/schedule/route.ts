@@ -79,7 +79,7 @@ function weeklyReminders(g: WeeklyGroup, r: ReturnType<typeof rulesFor>, p: Peri
   for (let i = 6; i >= 0; i--) {
     const at = new Date(p.deadline.getTime() - i * DAY - hours * 60 * MIN);
     if (at <= now || at < p.start) continue;
-    const left = daysLeftInWeek(at, p, g.tzOffset);
+    const left = daysLeftInWeek(at, p, g);
     const when = left === 0 ? `Hesap bugün ${minuteToTime(g.deadlineMinute)}` : `${DAY_NAMES[g.weekDay]} hesabına ${left} gün kaldı`;
     out.push({
       id: `wrem-${g.id}-${p.dayKey}-${i}`,
