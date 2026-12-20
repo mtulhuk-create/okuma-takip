@@ -4,9 +4,9 @@ import { Layers } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import type { Tier } from "./tier";
-import { HistoryGrid, MenuPicker, RANGE_LABELS, RangePicker, StatsLine, STREAK_MIN, StreakBadge, useHistory, weeklyLabels, type Stats } from "./history-grid";
+import { HistoryGrid, MenuPicker, RANGE_LABELS, RangePicker, StatsLine, STREAK_MIN, StreakBadge, useHistory, weeklyLabels, type Stats, type WeekCell } from "./history-grid";
 
-type Row = { start: string; cells: string; stats: Stats; streak: number; fullStreak?: number; tier?: Tier | null; weekly?: boolean };
+type Row = { start: string; cells: string; stats: Stats; streak: number; fullStreak?: number; tier?: Tier | null; weekly?: boolean; weeks?: WeekCell[] };
 type Data = { all: Row | null; groups: (Row & { group: { id: string; name: string } })[] };
 
 /** Bugün sayfası: kendi okuma geçmişin. Varsayılan tüm gruplar; menüden tek grup seçilebilir. */
@@ -42,7 +42,7 @@ export function MyHistory({ initial }: { initial: Data }) {
           )}
         </div>
       </div>
-      <HistoryGrid start={row.start} cells={row.cells} frame={shownGroup ? row.tier : null} weekly={!!shownGroup && row.weekly} />
+      <HistoryGrid start={row.start} cells={row.cells} frame={shownGroup ? row.tier : null} weekCells={shownGroup ? row.weeks : undefined} />
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
         <StatsLine stats={row.stats} />
         <span className="text-[10px] text-muted-foreground">

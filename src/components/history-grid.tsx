@@ -42,34 +42,52 @@ function weeksOf(start: string, cells: string) {
   });
 }
 
-/** Gün durumları kartın genişliğini boşluksuz doldurur: 7 gün şerit, 1 ay takvim, daha uzun aralık haftalık ısı haritası */
-/** frame: ekip çerçevesi (altın / gümüş / bronz) kutucukların çevresinde; gruba özel */
-export function HistoryGrid({ start, cells, frame, weekly }: { start: string; cells: string; frame?: Tier | null; weekly?: boolean }) {
+export type WeekCell = { start: string; end: string; c: string };
+/** "13 – 19 Ara" (ay değişirse "28 Kas – 4 Ara") */
+const weekRange = (w: WeekCell) => (w.start.slice(5, 7) === w.end.slice(5, 7) ? `${Number(w.start.slice(8))} – ${fmt(w.end)}` : `${fmt(w.start)} – ${fmt(w.end)}`);
+const WEEK_TITLE: Record<string, string> = { ...TITLE, p: "Sürüyor" };
+
+/** Haftalık grup: her hafta tek kutu, içinde haftanın başlangıç – bitiş (hesap) günü; çoksa küçük kareler */
+function WeekBoxes({ weeks, frame }: { weeks: WeekCell[]; frame?: Tier | null }) {
   const fr = frame ? CELL_FRAME[frame] : "";
-  // Haftalık grup: her satır grubun bir haftası (hesap gününün ertesinden hesap gününe); gelecek günler boş
-  if (weekly && cells.length > 7 && cells.length <= 42) {
-    const total = Math.ceil(cells.length / 7) * 7;
-    const days = Array.from({ length: total }, (_, i) => ({ key: addDays(start, i), c: i < cells.length ? cells[i] : "x", today: i === cells.length - 1 }));
+  const last = weeks.length - 1;
+  if (weeks.length > 16) {
     return (
-      <div className="grid grid-cols-7 gap-1">
-        {days.slice(0, 7).map((d, i) => (
-          <span key={d.key} className={`text-center text-[10px] font-semibold leading-none ${i === 6 ? "text-primary" : "text-muted-foreground"}`} title={i === 6 ? "Hesap günü" : undefined}>
-            {DOW[new Date(Date.parse(d.key)).getUTCDay()]}
-          </span>
-        ))}
-        {days.map(({ key, c, today }, i) => (
-          <span
-            key={key}
-            title={`${fmt(key)} · ${c === "x" ? "Henüz gelmedi" : TITLE[c]}${i % 7 === 6 ? " · hesap günü" : ""}`}
-            className={`relative flex h-6 items-center justify-center rounded-md text-[11px] font-semibold ${COLOR[c]} ${TEXT[c]} ${c !== "-" && c !== "x" ? fr : ""} ${today ? "outline-2 outline-offset-1 outline-primary/60" : ""}`}
-          >
-            {Number(key.slice(8))}
-            {frame && c !== "-" && c !== "x" && <EdgeNotches tier={frame} offset={0.375} />}
-          </span>
+      <div className="flex flex-wrap gap-[3px]">
+        {weeks.map((w, i) => (
+          <span key={w.end} title={`${weekRange(w)} · ${WEEK_TITLE[w.c]}`} className={`size-4 rounded-[3px] ${COLOR[w.c]} ${i === last ? "outline-2 outline-offset-1 outline-primary/60" : ""}`} />
         ))}
       </div>
     );
   }
+  return (
+    <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${Math.min(4, weeks.length)}, minmax(0, 1fr))` }}>
+      {weeks.map((w, i) => (
+        <div
+          key={w.end}
+          title={`${weekRange(w)} · ${WEEK_TITLE[w.c]}`}
+          className={`relative flex flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1.5 ${COLOR[w.c]} ${TEXT[w.c]} ${w.c !== "-" ? fr : ""} ${i === last ? "outline-2 outline-offset-1 outline-primary/60" : ""}`}
+        >
+          <span className="flex h-4 items-center">
+            {w.c === "r" && <CheckCheck className="size-4" strokeWidth={3} />}
+            {w.c === "k" && <BookHeart className="size-4" strokeWidth={2.5} />}
+            {w.c === "m" && <Check className="size-4" strokeWidth={3} />}
+            {w.c === "n" && <X className="size-4" strokeWidth={3} />}
+            {w.c === "p" && <Clock className="size-3.5" />}
+          </span>
+          <span className="whitespace-nowrap text-[10.5px] font-semibold leading-none tabular-nums">{weekRange(w)}</span>
+          {frame && w.c !== "-" && <EdgeNotches tier={frame} offset={0.375} />}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Gün durumları kartın genişliğini boşluksuz doldurur: 7 gün şerit, 1 ay takvim, daha uzun aralık haftalık ısı haritası */
+/** frame: ekip çerçevesi (altın / gümüş / bronz) kutucukların çevresinde; gruba özel */
+export function HistoryGrid({ start, cells, frame, weekCells }: { start: string; cells: string; frame?: Tier | null; weekCells?: WeekCell[] }) {
+  const fr = frame ? CELL_FRAME[frame] : "";
+  if (weekCells?.length) return <WeekBoxes weeks={weekCells} frame={frame} />;
   if (cells.length <= 14) {
     return (
       <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))` }}>

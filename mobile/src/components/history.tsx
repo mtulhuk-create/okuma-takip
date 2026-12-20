@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApi, useApiFetch } from "@/lib/api";
 import { KAZA, type KazaState } from "@/lib/kaza";
 import { fonts, STATE, useColors } from "@/lib/theme";
-import { formatMinutes, type GroupHistory, type HistoryRange, type MyHistory, type Stats } from "@/lib/types";
+import { formatMinutes, type GroupHistory, type HistoryRange, type MyHistory, type Stats, type WeekCell } from "@/lib/types";
 import { StreakFlame } from "./day-card";
 import { Avatar, Card, EdgeNotches, Muted, Row, TIER_COLORS, type Tier } from "./ui";
 
@@ -35,6 +35,63 @@ function weeksOf(start: string, cells: string) {
   });
 }
 
+/** "13 – 19 Ara" (ay değişirse "28 Kas – 4 Ara") */
+const weekRange = (w: WeekCell) => (w.start.slice(5, 7) === w.end.slice(5, 7) ? `${Number(w.start.slice(8))} – ${fmt(w.end)}` : `${fmt(w.start)} – ${fmt(w.end)}`);
+
+/** Haftalık grup: her hafta tek kutu, içinde haftanın başlangıç – bitiş (hesap) günü; çoksa küçük kareler */
+function WeekBoxes({ weeks, frame }: { weeks: WeekCell[]; frame?: Tier | null }) {
+  const c = useColors();
+  const color = useCellColor();
+  const last = weeks.length - 1;
+  const ring = { borderWidth: 2, borderColor: c.primary + "99" };
+  const fr = (ch: string) => (frame && ch !== "-" ? { borderWidth: 0.75, borderColor: TIER_COLORS[frame] } : null);
+  if (weeks.length > 16) {
+    return (
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 3 }}>
+        {weeks.map((w, i) => (
+          <View key={w.end} style={[{ width: 16, height: 16, borderRadius: 3, backgroundColor: color(w.c), borderWidth: w.c === "p" ? 1 : 0, borderColor: c.mutedForeground }, i === last && ring]} />
+        ))}
+      </View>
+    );
+  }
+  const cols = Math.min(4, weeks.length);
+  const rows = Array.from({ length: Math.ceil(weeks.length / cols) }, (_, r) => weeks.slice(r * cols, r * cols + cols));
+  return (
+    <View style={{ gap: 6 }}>
+      {rows.map((row, r) => (
+        <Row key={r} gap={6}>
+          {row.map((w, j) => {
+            const i = r * cols + j;
+            const strong = "rknm".includes(w.c);
+            const fg = strong ? "#fff" : c.mutedForeground;
+            const Icon = w.c === "r" ? CheckCheck : w.c === "k" ? BookHeart : w.c === "m" ? Check : w.c === "n" ? X : w.c === "p" ? Clock : null;
+            return (
+              <View
+                key={w.end}
+                style={[
+                  { flex: 1, borderRadius: 8, paddingVertical: 6, gap: 3, alignItems: "center", justifyContent: "center", backgroundColor: color(w.c), borderWidth: w.c === "p" ? 1 : 0, borderColor: c.mutedForeground },
+                  fr(w.c),
+                  i === last && ring,
+                ]}
+              >
+                <View style={{ height: 15, justifyContent: "center" }}>{Icon && <Icon size={w.c === "p" ? 13 : 15} color={fg} strokeWidth={w.c === "p" ? 2 : 3} />}</View>
+                <Text numberOfLines={1} style={{ fontFamily: fonts.semibold, fontSize: 10.5, color: fg }}>
+                  {weekRange(w)}
+                </Text>
+                {frame && fr(w.c) && <EdgeNotches tier={frame} bw={i === last ? 2 : 0.75} />}
+              </View>
+            );
+          })}
+          {/* Son satırı tamamlayan boşluklar: kutular aynı genişlikte kalsın */}
+          {Array.from({ length: cols - row.length }, (_, k) => (
+            <View key={`e${k}`} style={{ flex: 1 }} />
+          ))}
+        </Row>
+      ))}
+    </View>
+  );
+}
+
 /** Gün durumları kartın genişliğini boşluksuz doldurur: 7 gün şerit, 1 ay takvim, daha uzun aralık haftalık ısı haritası */
 /**
  * colorOf / labelOf: başka veri için (kaza geçmişi) hücre rengi ve 7 günlük şeritte hücre içi yazı.
@@ -46,7 +103,7 @@ export function HistoryGrid({
   colorOf,
   labelOf,
   frame,
-  weekly,
+  weekCells,
 }: {
   start: string;
   cells: string;
@@ -54,8 +111,8 @@ export function HistoryGrid({
   labelOf?: (ch: string, i: number) => string | null;
   /** Ekip çerçevesi (gruba özel) kutucukların çevresinde */
   frame?: Tier | null;
-  /** Haftalık grup: her satır grubun bir haftası (son sütun hesap günü) */
-  weekly?: boolean;
+  /** Haftalık grup: her hafta tek kutu (başlangıç – hesap günü) */
+  weekCells?: WeekCell[];
 }) {
   const c = useColors();
   // Kutucuklarda yalnızca ince halka; tüm çerçevelerde aynı kalınlık
@@ -67,38 +124,7 @@ export function HistoryGrid({
   const strong = (ch: string) => (colorOf ? ch >= "3" : "rknm".includes(ch));
   const [width, setWidth] = useState(0);
   const todayRing = { borderWidth: 2, borderColor: c.primary + "99" };
-  if (weekly && cells.length > 7 && cells.length <= 42) {
-    const total = Math.ceil(cells.length / 7) * 7;
-    const days = Array.from({ length: total }, (_, i) => ({ key: addDays(start, i), c: i < cells.length ? cells[i] : "x", today: i === cells.length - 1 }));
-    return (
-      <View style={{ gap: 4 }}>
-        <Row gap={4}>
-          {days.slice(0, 7).map((d, i) => (
-            <Text key={d.key} style={{ flex: 1, textAlign: "center", fontFamily: fonts.semibold, fontSize: 10, color: i === 6 ? c.primary : c.mutedForeground }}>
-              {DOW[new Date(Date.parse(d.key)).getUTCDay()]}
-            </Text>
-          ))}
-        </Row>
-        {Array.from({ length: total / 7 }, (_, w) => (
-          <Row key={w} gap={4}>
-            {days.slice(w * 7, w * 7 + 7).map(({ key, c: ch, today }) => (
-              <View
-                key={key}
-                style={[
-                  { flex: 1, height: 24, borderRadius: 6, backgroundColor: color(ch), borderWidth: ch === "p" ? 1 : 0, borderColor: c.mutedForeground, alignItems: "center", justifyContent: "center" },
-                  fr(ch),
-                  today && todayRing,
-                ]}
-              >
-                <Text style={{ fontFamily: fonts.semibold, fontSize: 11, color: strong(ch) ? "#fff" : ch === "x" ? c.mutedForeground + "66" : c.mutedForeground }}>{Number(key.slice(8))}</Text>
-                {frame && fr(ch) && <EdgeNotches tier={frame} bw={today ? 2 : 0.75} />}
-              </View>
-            ))}
-          </Row>
-        ))}
-      </View>
-    );
-  }
+  if (weekCells?.length) return <WeekBoxes weeks={weekCells} frame={frame} />;
   if (cells.length <= 14) {
     return (
       <Row gap={4}>
@@ -431,7 +457,7 @@ export function MyHistorySection() {
       </Row>
       {view === "read" && row ? (
         <>
-          <HistoryGrid start={row.start} cells={row.cells} frame={groupRow?.tier} weekly={!!groupRow && !!(row as { weekly?: boolean }).weekly} />
+          <HistoryGrid start={row.start} cells={row.cells} frame={groupRow?.tier} weekCells={groupRow ? (row as { weeks?: WeekCell[] }).weeks : undefined} />
           <StatsLine stats={row.stats} />
         </>
       ) : k ? (
@@ -506,7 +532,7 @@ export function GroupHistoryModal({ groupId, visible, onClose }: { groupId: stri
                     <StreakFlame s={r.streak} inline />
                   </View>
                 </Row>
-                <HistoryGrid start={r.start} cells={r.cells} frame={r.tier} weekly={data?.weekly} />
+                <HistoryGrid start={r.start} cells={r.cells} frame={r.tier} weekCells={r.weeks} />
                 <StatsLine stats={r.stats} />
               </View>
             ))}
