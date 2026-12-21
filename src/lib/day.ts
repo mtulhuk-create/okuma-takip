@@ -73,7 +73,9 @@ export type DayCard = {
     /** Hesap gününden önce: bugün eser başına işaretlenen (eklenen) miktar; işaretlenmeyen eser null (sabit kart için) */
     todayBooks?: Record<string, number | null>;
     /** Eser eser 7 günün işareti (hesap günü son): eklenen miktar, null işaretsiz, -1 okumadım */
-    marks?: Record<string, (number | null)[]> };
+    marks?: Record<string, (number | null)[]>;
+    /** Bugünkü Okudum / Alt sınır basış sayısı (geri al düğmesi için) */
+    presses?: number };
 };
 
 type Member = { userId: string; teamId: string | null; joinedAt: Date; user: { id: string; name: string; imageUrl: string | null; initial?: string } };
@@ -165,6 +167,7 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
           today: mark && mark.c !== "mix" ? mark.c : null,
           todayBooks: Object.fromEntries(todayBookPages(r.books, mark).map((b) => [b.id, b.pages])),
           marks: weekMarks(r.books, log?.dayMarks, dayKey),
+          presses: mark?.h?.length ?? 0,
         };
       }
       if (m.userId === meId) {
