@@ -260,7 +260,8 @@ export function scorePages(l: { pages: number; requiredPages: number; minPages: 
  * bc: eser başına seçim; c: tüm eserler aynıysa o seçim, değilse "mix".
  */
 export type DayChoice = "all" | "min" | "none";
-export type DayMark = { c: DayChoice | "mix"; add: Record<string, number>; bc: Record<string, DayChoice> };
+/** h: bugünkü basışlar sırayla (geri al son basışı çıkarır) */
+export type DayMark = { c: DayChoice | "mix"; add: Record<string, number>; bc: Record<string, DayChoice>; h?: { c: DayChoice; add: Record<string, number> }[] };
 export function parseDayMarks(v: unknown): Record<string, DayMark> {
   if (!v || typeof v !== "object" || Array.isArray(v)) return {};
   const out: Record<string, DayMark> = {};
@@ -269,7 +270,11 @@ export function parseDayMarks(v: unknown): Record<string, DayMark> {
     const add = m.add && typeof m.add === "object" ? m.add : {};
     // Eski kayıt (bc yok): tüm eserler aynı seçim
     const bc = m.bc && typeof m.bc === "object" ? m.bc : m.c !== "mix" ? Object.fromEntries(Object.keys(add).map((id) => [id, m.c as DayChoice])) : {};
-    out[k] = { c: m.c as DayMark["c"], add, bc };
+    // Basış geçmişi yoksa (eski kayıt) eklemeler seçimlerine göre tek basış sayılır
+    const h = Array.isArray(m.h)
+      ? m.h.filter((e) => e && typeof e.add === "object" && ["all", "min"].includes(e.c))
+      : (["all", "min"] as const).map((c) => ({ c, add: Object.fromEntries(Object.entries(add).filter(([id, n]) => n > 0 && bc[id] === c)) })).filter((e) => Object.keys(e.add).length);
+    out[k] = { c: m.c as DayMark["c"], add, bc, h };
   }
   return out;
 }

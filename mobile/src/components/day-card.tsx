@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { BookHeart, BookOpen, Flame, Check, CheckCheck, ChevronRight, Clock, CloudOff, Info, Link2, Lock, Snail, Sparkles, X, type LucideIcon } from "lucide-react-native";
+import { BookHeart, BookOpen, Flame, Check, CheckCheck, ChevronRight, Clock, CloudOff, Info, Link2, Lock, Snail, Sparkles, Undo2, X, type LucideIcon } from "lucide-react-native";
 import { memo, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, Text, TextInput, View, Platform, Vibration, Animated, useColorScheme, type StyleProp, type ViewStyle } from "react-native";
 import { useAction } from "@/lib/api";
@@ -65,8 +65,16 @@ export function ReportControls({ groupId, card, compact, onDone }: { groupId: st
   const busy = (key: string) => action.isPending && action.variables?.body?.key === key;
   // toggle: aynı butona tekrar basılırsa bildirim geri alınır (beklemeye döner)
   // dayKey: internet yoksa işlem bu güne ait olarak sıraya alınır
-  const send = (body: Record<string, unknown>, key: string, toggle = true, quiet = false) =>
-    (!quiet && tap()) || action.mutate({ name: "reportReading", quiet, body: { groupId, dayKey: card.dayKey, ...body, key, ...(toggle ? { toggle: "1" } : {}) } }, { onSuccess: () => onDone?.() });
+  // Basışlar sıraya girer: hızlı art arda basışların hiçbiri kaybolmaz, birbirini ezmez (sunucuya sırayla gider)
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const send = (body: Record<string, unknown>, key: string, toggle = true, quiet = false) => {
+    if (!quiet) tap();
+    const vars = { name: "reportReading", quiet, body: { groupId, dayKey: card.dayKey, ...body, key, ...(toggle ? { toggle: "1" } : {}) } };
+    queue.current = queue.current.then(() => action.mutateAsync(vars).then(() => onDone?.(), () => {}));
+  };
+  // Haftalık kart: Okudum / Alt sınır her basışta ekler (tekrar basmak geri almaz); geri alma ayrı düğmeyle
+  const stack = !!card.weekly;
+  const presses = card.weekly?.presses ?? 0;
   const BTNS: { key: BookChoice; Icon: LucideIcon; color: string }[] = [
     { key: "read", Icon: CheckCheck, color: STATE.read },
     { key: "min", Icon: Check, color: STATE.min },
@@ -102,8 +110,8 @@ export function ReportControls({ groupId, card, compact, onDone }: { groupId: st
     ...(plan
       ? [{ key: "kefaret", label: "Kefaret", hint: `Kefaret okuması: bugün ${formatAmount(me.target + plan.dailyExtra, me.unit, true)}`, corner: formatAmount(me.target + plan.dailyExtra, me.unit), Icon: BookHeart, color: STATE.kefaret, body: { choice: "kefaret" } }]
       : []),
-    { key: "all", label: "Okudum", hint: dayMode ? `Bugünkü okuma: haftaya +${formatAmount(btnTarget, me.unit, true)}` : `Okudum: ${formatAmount(btnTarget, me.unit, true)}`, corner: (dayMode ? "+" : "") + formatAmount(btnTarget, me.unit), Icon: CheckCheck, color: STATE.read, body: { choice: "all" } },
-    { key: "min", label: "Alt sınır", hint: dayMode ? `Bugün alt sınır: haftaya +${formatAmount(btnMin, me.unit, true)}` : `Alt sınırı okudum: ${formatAmount(btnMin, me.unit, true)}${fine?.min ? `, ${fine.min} TL ceza` : ""}`, corner: (dayMode ? "+" : "") + formatAmount(btnMin, me.unit), fine: !dayMode && fine?.min ? `-${fine.min} TL` : undefined, Icon: Check, color: STATE.min, body: { choice: "min" } },
+    { key: "all", label: "Okudum", hint: dayMode ? `Bugünkü okuma: haftaya +${formatAmount(btnTarget, me.unit, true)}` : `Okudum: ${formatAmount(btnTarget, me.unit, true)}`, corner: (dayMode ? "+" : "") + formatAmount(btnTarget, me.unit), Icon: CheckCheck, color: STATE.read, body: stack ? { choice: "all", stack: "1" } : { choice: "all" } },
+    { key: "min", label: "Alt sınır", hint: dayMode ? `Bugün alt sınır: haftaya +${formatAmount(btnMin, me.unit, true)}` : `Alt sınırı okudum: ${formatAmount(btnMin, me.unit, true)}${fine?.min ? `, ${fine.min} TL ceza` : ""}`, corner: (dayMode ? "+" : "") + formatAmount(btnMin, me.unit), fine: !dayMode && fine?.min ? `-${fine.min} TL` : undefined, Icon: Check, color: STATE.min, body: stack ? { choice: "min", stack: "1" } : { choice: "min" } },
     { key: "none", label: "Okumadım", hint: dayMode ? "Bugün okumadım (haftaya eklenmez)" : fine ? `Okumadım: ${fine.none} TL ceza` : "Okumadım", fine: !dayMode && fine ? `-${fine.none} TL` : undefined, Icon: X, color: STATE.none, body: { choice: "none" } },
   ];
   return (
@@ -175,8 +183,8 @@ export function ReportControls({ groupId, card, compact, onDone }: { groupId: st
           return (
             <Tappable
               key={b.key}
-              disabled={action.isPending}
-              onPress={() => send(b.body, b.key)}
+              disabled={!stack && action.isPending}
+              onPress={() => send(b.body, b.key, !b.body.stack)}
               accessibilityLabel={b.hint}
               selected={active === b.key}
               outerStyle={{ flexGrow: 1, flexShrink: 1 }}
@@ -213,6 +221,18 @@ export function ReportControls({ groupId, card, compact, onDone }: { groupId: st
             </Tappable>
           );
         })}
+        {stack && presses > 0 && (
+          // Geri al: bugünkü son Okudum / Alt sınır basışı çıkar (arka arkaya basınca birer birer)
+          <Tappable
+            onPress={() => send({ choice: "undo", stack: "1" }, "undo", false)}
+            accessibilityLabel={`Bugünkü son basışı geri al (${presses} basış)`}
+            outerStyle={{ flexGrow: 0, flexShrink: 0 }}
+            style={{ height: dense ? 26 : 30, minWidth: dense ? 30 : 34, borderRadius: radius, borderWidth: 1, borderColor: c.border, backgroundColor: c.card, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 2, paddingHorizontal: 4 }}
+          >
+            {busy("undo") ? <ActivityIndicator size="small" color={c.mutedForeground} /> : <Undo2 size={dense ? 11 : 13} color={c.foreground} />}
+            {presses > 1 && <Text style={{ fontFamily: fonts.bold, fontSize: 9, color: c.mutedForeground }}>{presses}</Text>}
+          </Tappable>
+        )}
       </Row>
       <OfflinePending groupId={groupId} dayKey={card.dayKey} />
     </View>
