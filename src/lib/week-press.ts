@@ -1,7 +1,7 @@
 import { toPages, WEEK_DAYS, type BookLog, type DayChoice, type DayMark, type WeekOp } from "./rules";
 
 /**
- * Haftalık kartın butonları (Okudum / Alt sınır / Geri al). Saf hesap: girilen kayıtları değiştirmez.
+ * Haftalık kartın butonları (Okudum / Alt sınır / Sil). Saf hesap: girilen kayıtları değiştirmez.
  * add: her basış bir günlük miktarı ekler (hesap günü hedefe / alt sınıra kalan fark).
  * erase: okumaları sondan başa gün gün siler; o gün alt sınırsa alt sınır, tamsa tam kadar. İşareti olmayan
  *   (elle girilmiş) sayfalar günlük hedef kadar silinir.
@@ -152,7 +152,7 @@ export function applyWeekPress(input: { books: BookLog[]; marks: Record<string, 
   return { books, marks };
 }
 
-/** Geri al'ın şimdi sileceği miktar (sayfa / dakika) */
+/** Sil butonunun şimdi sileceği miktar (sayfa / dakika) */
 export function nextErase(books: BookLog[], marks: Record<string, DayMark>, localDay: string) {
   const total = (l: BookLog[]) => l.reduce((s, b) => s + toPages(b.pages ?? 0, b.bab), 0);
   return total(books) - total(applyWeekPress({ books, marks, localDay, lastDay: false, press: { op: "erase" } }).books);

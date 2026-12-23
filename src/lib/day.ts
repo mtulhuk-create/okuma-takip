@@ -78,7 +78,7 @@ export type DayCard = {
     /** Bugün yapılan, geri alınabilecek işlem sayısı ve sonuncusunun türü */
     presses?: number;
     lastOp?: "add" | "erase" | null;
-    /** Geri al butonunun şimdi sileceği miktar (0: silinecek okuma yok) */
+    /** Sil butonunun şimdi sileceği miktar (0: silinecek okuma yok) */
     erase?: number };
 };
 

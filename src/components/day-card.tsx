@@ -1,6 +1,6 @@
 "use client";
 
-import { BookHeart, BookOpen, Check, Flame, CheckCheck, ChevronRight, Clock, Info, Link2, Lock, Redo2, Snail, Sparkles, Undo2, X } from "lucide-react";
+import { BookHeart, BookOpen, Check, Flame, CheckCheck, ChevronRight, Clock, Info, Link2, Lock, Redo2, Snail, Sparkles, Trash2, Undo2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { reportReading } from "@/app/actions";
@@ -198,15 +198,15 @@ function ReportControls({ groupId, card, onDone, compact }: { groupId: string; c
           onClick={() => (card.weekly ? send({ choice: "min", stack: "1" }, "min", false) : send({ choice: "min" }, "min"))}
         />
         {card.weekly ? (
-          // Haftalık: Okumadım yerine Geri al; okumaları sondan başa gün gün siler
+          // Haftalık: Okumadım yerine Sil; okumaları sondan başa gün gün siler
           <ChoiceButton
             className="bg-rose-500 text-white hover:bg-rose-600"
             on={false}
             busy={busy === "erase"}
             disabled={pending}
-            Icon={Undo2}
+            Icon={Trash2}
             dense={!!plan}
-            label="Geri al"
+            label="Sil"
             corner={card.weekly.erase ? `-${formatAmount(card.weekly.erase, me.unit)}` : undefined}
             cornerTone="text-rose-700 ring-rose-500/60 dark:text-rose-300"
             hint={card.weekly.erase ? `Son okumayı sil: haftadan -${formatAmount(card.weekly.erase, me.unit, true)}` : "Silinecek okuma yok"}
@@ -312,7 +312,7 @@ function WeeklyInput({ card, busy, saving, onSave }: { card: Card; busy: boolean
         <ul className="list-disc rounded-md bg-muted px-4 py-1.5 text-[10px] leading-snug text-muted-foreground">
           {!dayMode && <li>− / + ile hafta boyunca okuduğunu eser eser gir; kendiliğinden kaydedilir.</li>}
           <li>Okudum / Alt sınır {dayMode ? "her basışta bir günlük okumayı haftaya ekler" : "haftanın hedefini / alt sınırını tamamlar"}.</li>
-          <li>Geri al okumaları son günden başlayarak gün gün siler; en sağdaki küçük ok son işlemi (ekleme ya da silme) geri çevirir.</li>
+          <li>Sil, okumaları son günden başlayarak gün gün siler; en sağdaki küçük ok son işlemi (ekleme ya da silme) geri çevirir.</li>
           {dayMode && <li>Hesap günü Okudum haftanın tamamını doldurur; o gün sayfalar eser eser elle de girilebilir.</li>}
           <li>Her eser kendi alt sınırına ulaşmalı; bir eserin fazlası diğerinin yerine sayılmaz.</li>
         </ul>
@@ -863,7 +863,7 @@ export function DayShortcut({ card, groupId, onJump, onReported }: { card: Card;
     { key: "all", state: "read", label: "Okudum", corner: me ? (card.weekly && card.weekly.daysLeft > 0 ? `+${formatAmount(card.weekly.daily, me.unit)}` : formatAmount(me.target, me.unit)) : undefined, tone: "text-emerald-700 ring-emerald-600/70", Icon: CheckCheck, on: "bg-emerald-600 text-white border-emerald-600" },
     { key: "min", state: "min", label: "Alt sınır", corner: me ? (card.weekly && card.weekly.daysLeft > 0 ? `+${formatAmount(card.weekly.dailyMin, me.unit)}` : formatAmount(me.min, me.unit)) : undefined, fine: card.weekly && card.weekly.daysLeft > 0 ? undefined : me?.fine?.min ? `-${me.fine.min} TL` : undefined, tone: "text-amber-700 ring-amber-500/70", Icon: Check, on: "bg-amber-500 text-white border-amber-500" },
     card.weekly
-      ? { key: "erase", state: "erase", label: "Geri al", corner: card.weekly.erase ? `-${formatAmount(card.weekly.erase, me?.unit)}` : undefined, tone: "text-rose-700 ring-rose-500/60", Icon: Undo2, on: "" }
+      ? { key: "erase", state: "erase", label: "Sil", corner: card.weekly.erase ? `-${formatAmount(card.weekly.erase, me?.unit)}` : undefined, tone: "text-rose-700 ring-rose-500/60", Icon: Trash2, on: "" }
       : { key: "none", state: "none", label: "Okumadım", fine: me?.fine ? `-${me.fine.none} TL` : undefined, tone: "text-rose-700 ring-rose-500/60", Icon: X, on: "bg-rose-500 text-white border-rose-500" },
   ];
 

@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { BookHeart, BookOpen, Flame, Check, CheckCheck, ChevronRight, Clock, CloudOff, Info, Link2, Lock, Redo2, Snail, Sparkles, Undo2, X, type LucideIcon } from "lucide-react-native";
+import { BookHeart, BookOpen, Flame, Check, CheckCheck, ChevronRight, Clock, CloudOff, Info, Link2, Lock, Redo2, Snail, Sparkles, Trash2, Undo2, X, type LucideIcon } from "lucide-react-native";
 import { memo, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, Text, TextInput, View, Platform, Vibration, Animated, useColorScheme, type StyleProp, type ViewStyle } from "react-native";
 import { useAction } from "@/lib/api";
@@ -114,9 +114,9 @@ export function ReportControls({ groupId, card, compact, onDone }: { groupId: st
       : []),
     { key: "all", label: "Okudum", hint: dayMode ? `Bugünkü okuma: haftaya +${formatAmount(btnTarget, me.unit, true)}` : `Okudum: ${formatAmount(btnTarget, me.unit, true)}`, corner: (dayMode ? "+" : "") + formatAmount(btnTarget, me.unit), Icon: CheckCheck, color: STATE.read, body: stack ? { choice: "all", stack: "1" } : { choice: "all" } },
     { key: "min", label: "Alt sınır", hint: dayMode ? `Bugün alt sınır: haftaya +${formatAmount(btnMin, me.unit, true)}` : `Alt sınırı okudum: ${formatAmount(btnMin, me.unit, true)}${fine?.min ? `, ${fine.min} TL ceza` : ""}`, corner: (dayMode ? "+" : "") + formatAmount(btnMin, me.unit), fine: !dayMode && fine?.min ? `-${fine.min} TL` : undefined, Icon: Check, color: STATE.min, body: stack ? { choice: "min", stack: "1" } : { choice: "min" } },
-    // Haftalık: Okumadım yerine Geri al; okumaları sondan başa gün gün siler
+    // Haftalık: Okumadım yerine Sil; okumaları sondan başa gün gün siler
     stack
-      ? { key: "erase", label: "Geri al", hint: eraseN ? `Son okumayı sil: haftadan -${formatAmount(eraseN, me.unit, true)}` : "Silinecek okuma yok", corner: eraseN ? `-${formatAmount(eraseN, me.unit)}` : undefined, Icon: Undo2, color: STATE.none, body: { choice: "erase", stack: "1" } }
+      ? { key: "erase", label: "Sil", hint: eraseN ? `Son okumayı sil: haftadan -${formatAmount(eraseN, me.unit, true)}` : "Silinecek okuma yok", corner: eraseN ? `-${formatAmount(eraseN, me.unit)}` : undefined, Icon: Trash2, color: STATE.none, body: { choice: "erase", stack: "1" } }
       : { key: "none", label: "Okumadım", hint: fine ? `Okumadım: ${fine.none} TL ceza` : "Okumadım", fine: fine ? `-${fine.none} TL` : undefined, Icon: X, color: STATE.none, body: { choice: "none" } },
   ];
   return (
@@ -327,7 +327,7 @@ function WeeklyInput({ card, busy, saving, onSave, storeKey }: { card: Card; bus
       {help && (
         <Text style={{ ...small, backgroundColor: c.muted, borderRadius: 6, padding: 6 }}>
           {dayMode
-            ? "• Okudum / Alt sınır her basışta bir günlük okumayı haftaya ekler; Geri al okumaları son günden başlayarak gün gün siler.\n• En sağdaki küçük ok son işlemi (ekleme ya da silme) geri çevirir.\n• Hesap günü Okudum haftanın tamamını doldurur; o gün sayfalar eser eser elle de girilebilir."
+            ? "• Okudum / Alt sınır her basışta bir günlük okumayı haftaya ekler; Sil, okumaları son günden başlayarak gün gün siler.\n• En sağdaki küçük ok son işlemi (ekleme ya da silme) geri çevirir.\n• Hesap günü Okudum haftanın tamamını doldurur; o gün sayfalar eser eser elle de girilebilir."
             : "• − / + ile hafta boyunca okuduğunu eser eser gir; kendiliğinden kaydedilir.\n• Okudum / Alt sınır haftanın hedefini / alt sınırını tamamlar."}{"\n"}• Her eser kendi alt sınırına ulaşmalı; bir eserin fazlası diğerinin yerine sayılmaz.
         </Text>
       )}
@@ -919,7 +919,7 @@ export function DayShortcut({ card, groupId, onJump, onReported }: { card: Card;
     { choice: "all", state: "read", label: "Okudum", corner: me ? (dayMode ? `+${formatAmount(card.weekly!.daily, me.unit)}` : formatAmount(me.target, me.unit)) : undefined, Icon: CheckCheck, color: STATE.read },
     { choice: "min", state: "min", label: "Alt sınır", corner: me ? (dayMode ? `+${formatAmount(card.weekly!.dailyMin, me.unit)}` : formatAmount(me.min, me.unit)) : undefined, fine: !dayMode && fine?.min ? `-${fine.min} TL` : undefined, Icon: Check, color: STATE.min },
     card.weekly
-      ? { choice: "erase", state: "erase", label: "Geri al", corner: card.weekly.erase ? `-${formatAmount(card.weekly.erase, me?.unit)}` : undefined, Icon: Undo2, color: STATE.none }
+      ? { choice: "erase", state: "erase", label: "Sil", corner: card.weekly.erase ? `-${formatAmount(card.weekly.erase, me?.unit)}` : undefined, Icon: Trash2, color: STATE.none }
       : { choice: "none", state: "none", label: "Okumadım", fine: fine ? `-${fine.none} TL` : undefined, Icon: X, color: STATE.none },
   ];
   const busy = (k: string) => action.isPending && action.variables?.body?.key === `sc-${k}`;

@@ -28,7 +28,7 @@ export type ReportInput = {
   stack?: boolean;
   /** Haftalık: bugünkü son işlemi (ekleme ya da silme) geri al */
   undo?: boolean;
-  /** Haftalık "Geri al" butonu: okumaları sondan başa gün gün siler */
+  /** Haftalık "Sil" butonu: okumaları sondan başa gün gün siler */
   erase?: boolean;
   /** Çevrimdışı yapılan işlem: işlemin yapıldığı an ve gün (internet gelince gönderilir) */
   at?: Date;
@@ -185,7 +185,7 @@ export async function submitReading(userId: string, groupId: string, input: Repo
   const weekBook = !!input.bookId && !!input.bookChoice;
   const weekWhole = !input.bookId && (input.choice === "all" || input.choice === "min" || input.choice === "none");
   if (rules.weekly && (weekBook || weekWhole || input.undo || input.erase)) {
-    // Kefaret okunmuşsa Geri al kefaret bildirimini kaldırır
+    // Kefaret okunmuşsa Sil kefaret bildirimini kaldırır
     if (input.erase && existing?.kefaretPlanId) {
       await db.readingLog.delete({ where: { id: existing.id } });
       if (late) await fixSettledPenalty(member.group, member, period.dayKey, 0, 0, rules);
