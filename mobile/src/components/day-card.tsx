@@ -117,7 +117,7 @@ export function ReportControls({ groupId, card, compact, onDone }: { groupId: st
   return (
     <View style={{ gap: compact ? 6 : 8 }}>
       {card.weekly ? (
-        // Haftalık kart: eser eser okunan miktar − / + (5'er) ile girilir, son dokunuştan kısa süre sonra kendiliğinden kaydedilir
+        // Haftalık kart: hesap günü okunan miktar − / + (5'er) ile girilir ve kendiliğinden kaydedilir; diğer günler yalnızca hedefler görünür
         <WeeklyInput storeKey={`${groupId}:${card.dayKey}`} card={card} busy={busy("week")} saving={action.isPending} onSave={(v) => send({ choice: "pages", bookPages: JSON.stringify(v) }, "week", false, true)} />
       ) : (
       <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 10 }}>
@@ -242,7 +242,7 @@ export function ReportControls({ groupId, card, compact, onDone }: { groupId: st
 /** Haftalık girişte bir basışın adımı (eserin biriminde): 5 sayfa / 5 bab, saat hesabında 15 dakika */
 const weekStep = (unit?: ReadUnit) => (unit === "MINUTES" ? 15 : 5);
 
-/** Haftalık kart: eser eser − [miktar] + ile hafta boyunca okunanı girer; toplam ve günlük hedef hatırlatması */
+/** Haftalık kart: eserlerin günlük / haftalık miktarı ve toplam ilerleme; hesap günü eser eser − [miktar] + ile elle giriş */
 function WeeklyInput({ card, busy, saving, onSave, storeKey }: { card: Card; busy: boolean; saving: boolean; onSave: (v: Record<string, number>) => void; storeKey: string }) {
   const c = useColors();
   const me = card.me!;
@@ -311,11 +311,25 @@ function WeeklyInput({ card, busy, saving, onSave, storeKey }: { card: Card; bus
       </Row>
       {help && (
         <Text style={{ ...small, backgroundColor: c.muted, borderRadius: 6, padding: 6 }}>
-          • − / + ile hafta boyunca okuduğunu eser eser gir; kendiliğinden kaydedilir.{"\n"}• Okudum / Alt sınır {dayMode ? "bugünün okumasını haftaya ekler; tekrar basınca geri alınır" : "haftanın hedefini / alt sınırını tamamlar"}.{"\n"}• Hesap günü Okudum haftanın tamamını doldurur.{"\n"}• Her eser kendi alt sınırına ulaşmalı; bir eserin fazlası diğerinin yerine sayılmaz.
+          {dayMode
+            ? "• Okudum / Alt sınır her basışta bir günlük okumayı haftaya ekler; Geri al son basışı çıkarır.\n• Hesap günü Okudum haftanın tamamını doldurur; o gün sayfalar eser eser elle de girilebilir."
+            : "• − / + ile hafta boyunca okuduğunu eser eser gir; kendiliğinden kaydedilir.\n• Okudum / Alt sınır haftanın hedefini / alt sınırını tamamlar."}{"\n"}• Her eser kendi alt sınırına ulaşmalı; bir eserin fazlası diğerinin yerine sayılmaz.
         </Text>
       )}
       {me.books.map((b) => {
         const v = vals[b.id] ?? 0;
+        // Elle giriş yalnızca hesap günü; diğer günler eserden ne kadar okunacağı yazar
+        if (dayMode)
+          return (
+            <Row key={b.id} gap={6}>
+              <Text numberOfLines={1} style={{ flex: 1, fontFamily: fonts.semibold, fontSize: 12.5, color: c.foreground }}>
+                {b.title}
+              </Text>
+              <Text numberOfLines={1} style={{ ...small, fontSize: 11 }}>
+                günlük <Text style={strong}>{formatBookAmount(Math.round(b.target / 7), me.unit, b.bab)}</Text> · hafta <Text style={strong}>{formatBookAmount(b.target, me.unit, b.bab)}</Text>
+              </Text>
+            </Row>
+          );
         return (
           <Row key={b.id} gap={5}>
             <View style={{ flex: 1 }}>
