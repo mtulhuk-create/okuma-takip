@@ -3,6 +3,7 @@ import type { Group, Team } from "@prisma/client";
 import { linkedGroupNames } from "./book-links";
 import { getDb } from "./db";
 import { BAB_PER_PAGE, dayChoiceOf, parseDayMarks, scorePages, weekBar, todayBookPages, categoryOf, isBabBook, kefaretStep, parseBookLogs, penaltyFor, rulesFor, splitKefaret, teamTiers, toPages, type BookLog, type ReadUnit, type Tier } from "./rules";
+import { nextErase } from "./week-press";
 import { activeBadges, type BadgeTag } from "./badges";
 import { memberStreaks, streakTag } from "./history";
 import { daysLeftInWeek, isWeekly, periodFor, readingDay, shiftDayKey } from "./schedule";
@@ -74,8 +75,11 @@ export type DayCard = {
     todayBooks?: Record<string, number | null>;
     /** Eser eser 7 günün işareti (hesap günü son): eklenen miktar, null işaretsiz, -1 okumadım */
     marks?: Record<string, (number | null)[]>;
-    /** Bugünkü Okudum / Alt sınır basış sayısı (geri al düğmesi için) */
-    presses?: number };
+    /** Bugün yapılan, geri alınabilecek işlem sayısı ve sonuncusunun türü */
+    presses?: number;
+    lastOp?: "add" | "erase" | null;
+    /** Geri al butonunun şimdi sileceği miktar (0: silinecek okuma yok) */
+    erase?: number };
 };
 
 type Member = { userId: string; teamId: string | null; joinedAt: Date; user: { id: string; name: string; imageUrl: string | null; initial?: string } };
@@ -167,7 +171,8 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
           today: mark && mark.c !== "mix" ? mark.c : null,
           todayBooks: Object.fromEntries(todayBookPages(r.books, mark).map((b) => [b.id, b.pages])),
           marks: weekMarks(r.books, log?.dayMarks, dayKey),
-          presses: mark?.h?.length ?? 0,
+          presses: mark?.u?.length ?? 0,
+          lastOp: mark?.u?.at(-1)?.t ?? null,
         };
       }
       if (m.userId === meId) {
@@ -175,6 +180,7 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
         const books = r.books.map((b) => ({ id: b.id, title: b.title, target: b.targetPages, min: b.minPages, pages: logged.get(b.id)?.pages ?? null, linked: linked.get(b.id), ...(isBabBook(b.title, r.readUnit) ? { bab: true } : {}) }));
         // Eser bazında kaydı olmayan eski bildirimler tek esere yazılır
         if (log && !logged.size && books.length === 1) books[0].pages = log.pages;
+        if (card.weekly && open) card.weekly.erase = log?.kefaret ? log.pages : nextErase(books, parseDayMarks(log?.dayMarks), todayKey);
         card.me = {
           eligible,
           pages: log?.pages ?? null,

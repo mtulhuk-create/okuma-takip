@@ -142,7 +142,7 @@ export type DayCard = {
   weekBarMe?: number;
   /** Kullanıcının kimliği */
   meId?: string;
-  weekly?: { weekDay: number; daysLeft: number; daily: number; dailyMin: number; today?: "all" | "min" | "none" | null; todayBooks?: Record<string, number | null>; marks?: Record<string, (number | null)[]>; presses?: number };
+  weekly?: { weekDay: number; daysLeft: number; daily: number; dailyMin: number; today?: "all" | "min" | "none" | null; todayBooks?: Record<string, number | null>; marks?: Record<string, (number | null)[]>; presses?: number; lastOp?: "add" | "erase" | null; erase?: number };
 };
 
 export type Stats = { read: number; min: number; none: number; pages: number; minutes?: number };
