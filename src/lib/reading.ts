@@ -6,8 +6,9 @@ import { authorBadge } from "./author-badge";
 import { fcmEnabled, pushData } from "./fcm";
 import { shownName } from "./names";
 import { notifyUsers } from "./notify";
-import { ALL_BOOKS_ID, BAB_PER_PAGE, MINUTE_STEP, formatAmount, isBabBook, kefaretStep, logPages, parseBookLogs, penaltyFor, rulesFor, parseDayMarks, scorePages, splitKefaret, todayBookPages, toPages, WEEK_DAYS, type BookLog, type DayChoice, type DayMark, type ReadUnit } from "./rules";
+import { ALL_BOOKS_ID, BAB_PER_PAGE, MINUTE_STEP, formatAmount, isBabBook, kefaretStep, logPages, parseBookLogs, penaltyFor, rulesFor, parseDayMarks, scorePages, splitKefaret, todayBookPages, toPages, type BookLog, type DayChoice, type ReadUnit } from "./rules";
 import { openPeriod, periodFor, readingDay } from "./schedule";
+import { applyWeekPress, type WeekPress } from "./week-press";
 
 /** all/min/none: tüm eserler için · pages: toplam sayfa (eserlere sırayla dağıtılır) · book: tek eser */
 export type ReportChoice = "all" | "min" | "none" | "pages" | "kefaret";
@@ -25,8 +26,10 @@ export type ReportInput = {
    * (bugünkü son basış). Gönderilmezse eski davranış: aynı seçim tekrar = geri al (sabit bildirim kartı, eski sürümler)
    */
   stack?: boolean;
-  /** Haftalık: bugünkü son basışı geri al */
+  /** Haftalık: bugünkü son işlemi (ekleme ya da silme) geri al */
   undo?: boolean;
+  /** Haftalık "Sil" butonu: okumaları sondan başa gün gün siler */
+  erase?: boolean;
   /** Çevrimdışı yapılan işlem: işlemin yapıldığı an ve gün (internet gelince gönderilir) */
   at?: Date;
   dayKey?: string;
@@ -166,7 +169,7 @@ export async function submitReading(userId: string, groupId: string, input: Repo
   if (!period) throw new Error("Bugünün bildirim süresi doldu. Yeni okuma günü başlayınca bildirebilirsiniz.");
   if (expectedDayKey && expectedDayKey !== period.dayKey) throw new Error("Bu bildirimin süresi geçmiş");
   const rules = rulesFor(member.group, member);
-  if (input.undo && !rules.weekly) throw new Error("Geri alma yalnızca haftalık kartta");
+  if ((input.undo || input.erase) && !rules.weekly) throw new Error("Geri alma yalnızca haftalık kartta");
 
   const existing = await db.readingLog.findUnique({ where: { groupId_userId_dayKey: { groupId, userId, dayKey: period.dayKey } } });
   const prev = new Map(parseBookLogs(existing?.books).map((b) => [b.id, b.pages]));
@@ -181,91 +184,23 @@ export async function submitReading(userId: string, groupId: string, input: Repo
   const localDay = readingDay(at, member.group);
   const weekBook = !!input.bookId && !!input.bookChoice;
   const weekWhole = !input.bookId && (input.choice === "all" || input.choice === "min" || input.choice === "none");
-  if (rules.weekly && (weekBook || weekWhole || input.undo)) {
-    const lastDay = localDay >= period.dayKey;
-    const marks = parseDayMarks(existing?.dayMarks);
-    const m: DayMark = marks[localDay] ?? { c: "mix", add: {}, bc: {}, h: [] };
-    const h = (m.h ??= []);
-    // Bir eserin bugünkü eklemesini tamamen çıkar (basış geçmişinden de)
-    const clear = (b: BookLog): BookLog => {
-      const cur = Math.max(0, (b.pages ?? 0) - (m.add[b.id] ?? 0));
-      delete m.add[b.id];
-      for (const e of h) delete e.add[b.id];
-      return { ...b, pages: b.pages == null ? null : cur };
-    };
-    if (input.undo) {
-      // Bugünkü son basış geri alınır; eserin seçimi kalan son basışa döner
-      const last = h.pop();
-      if (last) {
-        books = books.map((b) => {
-          const n = last.add[b.id];
-          if (!n) return b;
-          const left = (m.add[b.id] ?? 0) - n;
-          if (left > 0) m.add[b.id] = left;
-          else delete m.add[b.id];
-          const prevC = [...h].reverse().find((e) => e.add[b.id])?.c;
-          if (prevC) m.bc[b.id] = prevC;
-          else delete m.bc[b.id];
-          return { ...b, pages: Math.max(0, (b.pages ?? 0) - n) };
-        });
-      }
-    } else {
-      const want: DayChoice = weekBook ? (input.bookChoice === "read" ? "all" : input.bookChoice!) : (input.choice as DayChoice);
-      const ids = weekBook ? [input.bookId!] : books.map((b) => b.id);
-      if (weekBook && !books.some((b) => b.id === input.bookId)) throw new Error("Eser bulunamadı");
-      const goalOf = (b: BookLog, cur: number) => {
-        const goal = want === "all" ? b.target : b.min;
-        return lastDay ? Math.max(0, goal - cur) : Math.round(goal / WEEK_DAYS);
-      };
-      if (want === "none") {
-        // Okumadım: bugünkü eklemeler çıkar, "bugün okumadım" işaretlenir; tekrar basınca işaret kalkar
-        const off = ids.every((id) => m.bc[id] === "none");
-        books = books.map((b) => {
-          if (!ids.includes(b.id)) return b;
-          const nb = clear(b);
-          if (off) delete m.bc[b.id];
-          else m.bc[b.id] = "none";
-          return nb;
-        });
-      } else if (input.stack) {
-        // Her basış ekler (hesap günü: hedefe / alt sınıra kalan fark); geri alma ayrı (undo)
-        const entry: { c: DayChoice; add: Record<string, number> } = { c: want, add: {} };
-        books = books.map((b) => {
-          if (!ids.includes(b.id)) return b;
-          if (m.bc[b.id] === "none") delete m.bc[b.id];
-          const cur = b.pages ?? 0;
-          const add = goalOf(b, cur);
-          if (add <= 0) return b;
-          m.add[b.id] = (m.add[b.id] ?? 0) + add;
-          m.bc[b.id] = want;
-          entry.add[b.id] = add;
-          return { ...b, pages: cur + add };
-        });
-        if (Object.keys(entry.add).length) h.push(entry);
-      } else {
-        // Eski davranış (sabit bildirim kartı / eski sürüm): bugünkü ekleme değişir, aynı seçim tekrar = geri al
-        const undo = !!input.toggle && ids.every((id) => m.bc[id] === want);
-        const entry: { c: DayChoice; add: Record<string, number> } = { c: want, add: {} };
-        books = books.map((b) => {
-          if (!ids.includes(b.id)) return b;
-          const nb = clear(b);
-          delete m.bc[b.id];
-          if (undo) return nb;
-          const cur = nb.pages ?? 0;
-          const add = goalOf(b, cur);
-          m.add[b.id] = add;
-          m.bc[b.id] = want;
-          if (add > 0) entry.add[b.id] = add;
-          return { ...b, pages: cur + add };
-        });
-        if (Object.keys(entry.add).length) h.push(entry);
-      }
+  if (rules.weekly && (weekBook || weekWhole || input.undo || input.erase)) {
+    // Kefaret okunmuşsa Sil kefaret bildirimini kaldırır
+    if (input.erase && existing?.kefaretPlanId) {
+      await db.readingLog.delete({ where: { id: existing.id } });
+      if (late) await fixSettledPenalty(member.group, member, period.dayKey, 0, 0, rules);
+      else notifyMark(member.group, userId, period.dayKey, null);
+      return { log: null, period, member, rules, undone: true as const };
     }
-    m.h = h.filter((e) => Object.keys(e.add).length);
-    const choices = books.map((b) => m.bc[b.id]);
-    m.c = choices.every((c) => c && c === choices[0]) ? choices[0] : "mix";
-    if (Object.keys(m.bc).length) marks[localDay] = m;
-    else delete marks[localDay];
+    if (weekBook && !books.some((b) => b.id === input.bookId)) throw new Error("Eser bulunamadı");
+    const lastDay = localDay >= period.dayKey;
+    const want: DayChoice = weekBook ? (input.bookChoice === "read" ? "all" : input.bookChoice!) : (input.choice as DayChoice);
+    const press: WeekPress = input.undo ? { op: "undo" } : input.erase ? { op: "erase" } : { op: input.stack ? "add" : "toggle", want, bookId: weekBook ? input.bookId : undefined, canUndo: input.toggle };
+    const applied = applyWeekPress({ books, marks: parseDayMarks(existing?.dayMarks), localDay, lastDay, press });
+    books = applied.books;
+    const marks = applied.marks;
+    // Silinecek / geri alınacak bir şey yoksa boş kayıt açılmaz
+    if (!existing && !Object.keys(marks).length) return { log: null, period, member, rules, undone: true as const };
     // Hiç işaret ve okuma kalmadıysa haftalık kayıt silinir (beklemede)
     if (existing && !Object.keys(marks).length && books.every((b) => !b.pages)) {
       await db.readingLog.delete({ where: { id: existing.id } });
@@ -282,7 +217,7 @@ export async function submitReading(userId: string, groupId: string, input: Repo
     if (late) await fixSettledPenalty(member.group, member, period.dayKey, log.pages, scorePages(log), { ...rules, targetPages: log.requiredPages, minPages: log.minPages });
     else notifyMark(member.group, userId, period.dayKey, log);
     const mk = marks[localDay];
-    return { log, period, member, rules, undone: false as const, day: { key: localDay, choice: mk && mk.c !== "mix" ? mk.c : null, last: lastDay, books: lastDay ? null : todayBookPages(books, mk), presses: mk?.h?.length ?? 0, undo: !!input.undo } };
+    return { log, period, member, rules, undone: false as const, day: { key: localDay, choice: mk && mk.c !== "mix" ? mk.c : null, last: lastDay, books: lastDay ? null : todayBookPages(books, mk), presses: mk?.h?.length ?? 0, undo: !!input.undo, erase: !!input.erase } };
   }
   // Kefaret okuması: tüm eserler hedefinde + plandaki ek sayfa (eserlere hedefleri oranında dağıtılır)
   let kefaret = { extra: 0, planId: null as string | null };
