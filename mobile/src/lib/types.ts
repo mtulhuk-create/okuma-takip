@@ -1,3 +1,4 @@
+import type { StickyWeek } from "../../modules/day-card-notification";
 /** initial: avatar harfi (hesap adının baş harfi; eski sunucuda yok) */
 /** Ekip hiyerarşisi çerçevesi (gruba özel): altın en üst ekip */
 export type Tier = "gold" | "silver" | "bronze";
@@ -142,7 +143,7 @@ export type DayCard = {
   weekBarMe?: number;
   /** Kullanıcının kimliği */
   meId?: string;
-  weekly?: { weekDay: number; daysLeft: number; daily: number; dailyMin: number; today?: "all" | "min" | "none" | null; todayBooks?: Record<string, number | null>; marks?: Record<string, (number | null)[]>; presses?: number; lastOp?: "add" | "erase" | null; erase?: number };
+  weekly?: { weekDay: number; daysLeft: number; daily: number; dailyMin: number; today?: "all" | "min" | "none" | null; todayBooks?: Record<string, number | null>; marks?: Record<string, (number | null)[]>; presses?: number; lastOp?: "add" | "erase" | null; erase?: number; sticky?: StickyWeek };
 };
 
 export type Stats = { read: number; min: number; none: number; pages: number; minutes?: number };

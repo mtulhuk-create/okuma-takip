@@ -143,7 +143,7 @@ object KazaCard {
   fun page(context: Context): StickyGroup.Page? {
     if (!notifyOn(context)) return null
     val p = load(context) ?: return null
-    return StickyGroup.Page("kaza", "Kaza namazları", lastStatus ?: summary(p), PRIMARY) { smallView(context, p) }
+    return StickyGroup.Page("kaza", "Kaza namazları", lastStatus ?: summary(p), PRIMARY, open = "okumatakip://kaza?view=kaza") { smallView(context, p) }
   }
 
   fun render(context: Context, p: JSONObject, status: String? = null) {

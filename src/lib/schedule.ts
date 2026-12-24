@@ -67,14 +67,27 @@ export const WEEK_NIGHT_MINUTE = 360;
 export const weekDeadlineMinute = (deadlineMinute: number) => deadlineMinute + (deadlineMinute < WEEK_NIGHT_MINUTE ? 1440 : 0);
 
 /**
- * Okuma günü (yerel takvim günü anahtarı). Haftalık grupta gün sınırı son saattir: son saat 00:00 ise
- * takvim günü, 01:30 ise gece 01:30'a kadar önceki gün, 22:00 ise 22:00'den sonrası ertesi gün sayılır.
+ * Okuma günü (yerel takvim günü anahtarı). Haftalık grupta gün gece yarısı değişir; son saat gece ise (00:00–05:59)
+ * o saate kadar önceki gün sayılır. Hesap günü son saat geçince yeni hafta başlar: kalan saatler haftanın ilk günüdür.
+ * (Akşamki son saat diğer günleri bölmez: son saat 17:00 ise Perşembe 18:00 hâlâ Perşembe'dir.)
  */
-export function readingDay(now: Date, g: Pick<GroupSchedule, "tzOffset" | "deadlineMinute" | "periodType">) {
+export function readingDay(now: Date, g: Pick<GroupSchedule, "tzOffset" | "deadlineMinute" | "periodType" | "weekDay">) {
   const local = now.getTime() + g.tzOffset * MIN;
   if (!isWeekly(g)) return dayKeyFromUtcMidnight(Math.floor(local / DAY) * DAY);
-  return dayKeyFromUtcMidnight(Math.floor((local - weekDeadlineMinute(g.deadlineMinute) * MIN) / DAY) * DAY + DAY);
+  const night = weekDeadlineMinute(g.deadlineMinute) - 1440;
+  const midnight = Math.floor((local - Math.max(0, night) * MIN) / DAY) * DAY;
+  const closed = night < 0 && new Date(midnight).getUTCDay() === (g.weekDay ?? 5) && local - midnight >= g.deadlineMinute * MIN;
+  return dayKeyFromUtcMidnight(midnight + (closed ? DAY : 0));
 }
+
+/** Haftanın 7 okuma gününün bitiş anları (ms); sonuncusu haftanın son saati */
+export function weekDayEnds(weekKey: string, g: Pick<GroupSchedule, "tzOffset" | "deadlineMinute">) {
+  const end = weekDeadlineMinute(g.deadlineMinute);
+  return Array.from({ length: 7 }, (_, i) => utcMidnightFromKey(shiftDayKey(weekKey, i - 6)) + (i === 6 ? end : Math.max(1440, end)) * MIN - g.tzOffset * MIN);
+}
+
+/** Verilen anın haftadaki günü: 0 ilk gün, 6 hesap günü */
+export const weekDayIndex = (now: Date, weekKey: string, g: Pick<GroupSchedule, "tzOffset" | "deadlineMinute">) => Math.min(6, weekDayEnds(weekKey, g).filter((e) => e <= now.getTime()).length);
 
 /** Haftalık dönem: hesap gününün son bildirim saatinde biter, 7 gün önce (önceki haftanın bitişinde) başlar */
 function weekPeriod(key: string, g: GroupSchedule): Period {
@@ -153,7 +166,7 @@ const MONTHS_TR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temm
 export const DAY_NAMES = DAYS_TR;
 
 /** Haftalık dönemde hesap gününe kalan gün (bugün hesap günüyse 0) */
-export function daysLeftInWeek(now: Date, p: Period, g: Pick<GroupSchedule, "tzOffset" | "deadlineMinute" | "periodType">) {
+export function daysLeftInWeek(now: Date, p: Period, g: Pick<GroupSchedule, "tzOffset" | "deadlineMinute" | "periodType" | "weekDay">) {
   const today = utcMidnightFromKey(readingDay(now, g)) / DAY;
   return Math.max(0, Math.round(utcMidnightFromKey(p.dayKey) / DAY - today));
 }

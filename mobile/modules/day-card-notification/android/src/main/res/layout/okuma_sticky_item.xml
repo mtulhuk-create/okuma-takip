@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Açık tek bildirimde bir kart: üstte ince ayraç (ilk kartta gizli), küçük etiket ve kartın kapalı hâli -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/sg_item"
   android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
     <ImageView android:id="@+id/sg_divider" android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="7dp" android:layout_marginBottom="7dp"
       android:src="@drawable/okuma_sg_divider" android:scaleType="fitXY" android:importantForAccessibility="no" />

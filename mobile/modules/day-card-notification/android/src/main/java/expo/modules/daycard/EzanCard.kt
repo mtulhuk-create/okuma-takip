@@ -180,6 +180,7 @@ object EzanCard {
     val (place, current, next) = slots(context, now)
     return StickyGroup.Page(
       "ezan", "Ezan vakti", if (next != null) "${LABELS[next.index]} vakti" else "Ezan vakitleri", TEAL,
+      open = "okumatakip://kaza?view=vakit",
       // Bildirim açılınca günün 6 vakti de görünür
       big = { RemoteViews(context.packageName, R.layout.okuma_ezan_card).also { fill(it, place, current, next, now, widget = false) } },
     ) {
