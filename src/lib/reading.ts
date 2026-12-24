@@ -56,7 +56,7 @@ type MarkLog = Parameters<typeof markLabel>[0] & { id: string; updatedAt: Date; 
  * okumasını gösterir (bugün eklenen miktar); hesap günü ve günlük grupta kaydın kendisi.
  * "*": eski telefonların "Tüm eserler" satırı (toplam, sayfa olarak).
  */
-export function cardBooks(group: { periodType?: string | null; tzOffset: number; deadlineMinute: number }, dayKey: string, log: { books: unknown; pages: number; dayMarks?: unknown } | null, now = new Date()) {
+export function cardBooks(group: { periodType?: string | null; weekDay?: number | null; tzOffset: number; deadlineMinute: number }, dayKey: string, log: { books: unknown; pages: number; dayMarks?: unknown } | null, now = new Date()) {
   const logged = parseBookLogs(log?.books);
   const localDay = readingDay(now, group);
   const dayMode = group.periodType === "WEEKLY" && localDay < dayKey;
@@ -86,15 +86,17 @@ function notifyMark(group: Group & { teams: Team[] }, userId: string, dayKey: st
     const jobs: Promise<unknown>[] = [];
     // Üyelere bildirim ayrı: kısa bir bekleme sonrası yalnızca son ve nihai durum gider (notifyMembersLater)
     if (log && others.length) jobs.push(notifyMembersLater(group, userId, dayKey, log, name, others));
+    let week: unknown = null;
     if (fcmEnabled()) {
       // Sabit gün kartı: gruptaki herkesin kartındaki çubuk ve sayılar
       const { getDayCards } = await import("./day");
       const card = (await getDayCards(group, members.map((m) => ({ ...m, user: { ...m.user, name: shownName(m.user, group.nameDisplay) } })), [dayKey], userId))[dayKey];
+      week = card?.weekly?.sticky ?? null;
       if (card) {
         const kef = card.read.filter((p) => p.kefaret).length;
         const seg = { kef, read: card.read.length - kef, min: card.min.length, none: card.none.length, pending: card.pending.length };
         jobs.push(
-          pushData(members.map((m) => m.userId), { type: "card", groupId: group.id, dayKey, seg: JSON.stringify(seg), done: String(card.read.length + card.min.length), total: String(seg.kef + seg.read + seg.min + seg.none + seg.pending), kefCount: String(kef) }),
+          pushData(members.map((m) => m.userId), { type: "card", groupId: group.id, dayKey, seg: JSON.stringify(seg), done: String(card.read.length + card.min.length), total: String(seg.kef + seg.read + seg.min + seg.none + seg.pending), kefCount: String(kef), ...(card.weekBar ? { bars: JSON.stringify(card.weekBar) } : {}) }),
         );
       }
       // İşaretleyenin kendi cihazları: hatırlatmalar iptal, kartındaki seçili butonlar güncel
@@ -102,7 +104,7 @@ function notifyMark(group: Group & { teams: Team[] }, userId: string, dayKey: st
       const books = cardBooks(group, dayKey, log);
       // Haftalıkta hatırlatmalar yalnızca hafta tamamlanınca iptal edilir
       const done = !!log && (group.periodType !== "WEEKLY" || log.kefaret > 0 || scorePages(log) >= log.requiredPages);
-      jobs.push(pushData([userId], { type: "reported", groupId: group.id, dayKey, reported: done ? "1" : "0", books: JSON.stringify(books), kefaretOn: log && log.kefaret > 0 ? "1" : "0" }));
+      jobs.push(pushData([userId], { type: "reported", groupId: group.id, dayKey, reported: done ? "1" : "0", books: JSON.stringify(books), kefaretOn: log && log.kefaret > 0 ? "1" : "0", ...(week ? { week: JSON.stringify(week) } : {}) }));
     }
     await Promise.allSettled(jobs);
   };

@@ -3,6 +3,7 @@ package expo.modules.daycard
 import android.content.Context
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import androidx.core.app.NotificationManagerCompat
 import expo.modules.notifications.service.NotificationsService
 import org.json.JSONArray
 import org.json.JSONObject
@@ -12,6 +13,7 @@ import org.json.JSONObject
  * - msg: grup mesajı / okuma işaretlemesi bildirimi
  * - card: sabit gün kartındaki "kaç kişi okudu" çubuğu ve sayıları
  * - reported: başka cihazdan bildirim yapıldı; o günün hatırlatmaları iptal edilir, kart güncellenir
+ * - plan: grubun hesap dönemi / saatleri değişti; sabit kart ve widget yeni düzene geçer
  * - read: sohbet başka cihazda okundu; mesaj bildirimi kalkar
  */
 class PushService : FirebaseMessagingService() {
@@ -22,6 +24,7 @@ class PushService : FirebaseMessagingService() {
         "msg" -> InboxPoller.onPush(applicationContext, d)
         "card" -> PushHandlers.card(applicationContext, d)
         "reported" -> PushHandlers.reported(applicationContext, d)
+        "plan" -> PushHandlers.plan(applicationContext, d)
         "read" -> d["groupId"]?.let { InboxPoller.dismiss(applicationContext, it) }
       }
     } catch (_: Throwable) {
@@ -50,7 +53,26 @@ object PushHandlers {
     d["done"]?.toIntOrNull()?.let { p.put("done", it) }
     d["total"]?.toIntOrNull()?.let { p.put("total", it) }
     d["kefCount"]?.toIntOrNull()?.let { p.put("kefCount", it) }
+    d["bars"]?.let { runCatching { JSONArray(it) }.getOrNull() }?.let { WeekCard.of(p)?.put("bars", it) }
     DayCardRenderer.render(context, p, silent = true)
+  }
+
+  /** Hesap dönemi değişti: eski plan silinir; haftalıkta yeni kart çizilir, günlükte uygulama açılınca kurulur */
+  fun plan(context: Context, d: Map<String, String>) {
+    val id = d["groupId"] ?: return
+    val planned = DayCardScheduler.drop(context, id)
+    val old = DayCardRenderer.load(context, id) ?: planned.firstOrNull()
+    val next = d["card"]?.takeIf { it.isNotEmpty() }?.let { runCatching { JSONObject(it) }.getOrNull() }
+    // Sunucu adresi yalnızca uygulamanın kendi kartından alınır; hiç kart kurulmamışsa uygulama açılınca kurulur
+    if (next == null || old == null) {
+      NotificationManagerCompat.from(context).cancel(DayCardRenderer.notificationId(id))
+      DayCardRenderer.forget(context, id)
+      StickyGroup.refresh(context)
+      CardWidgets.updateDay(context)
+      return
+    }
+    next.put("id", id).put("apiUrl", old.optString("apiUrl")).put("books", JSONArray())
+    DayCardRenderer.render(context, next, silent = true)
   }
 
   /** Bildirim başka cihazdan yapıldı / geri alındı */
@@ -69,6 +91,12 @@ object PushHandlers {
     val pages = HashMap<String, Int>()
     runCatching { JSONArray(d["books"] ?: "[]") }.getOrNull()?.let { arr ->
       for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { b -> if (!b.isNull("pages")) pages[b.optString("id")] = b.optInt("pages") }
+    }
+    val week = d["week"]?.let { runCatching { JSONObject(it) }.getOrNull() }
+    if (week != null && WeekCard.of(p) != null) {
+      p.put("week", week)
+      DayCardRenderer.render(context, p, silent = true)
+      return
     }
     val books = p.optJSONArray("books") ?: return
     for (i in 0 until books.length()) {

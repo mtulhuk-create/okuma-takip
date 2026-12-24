@@ -1,5 +1,6 @@
 "use server";
 
+import { pushStickyPlan } from "@/lib/sticky";
 import { clerkClient } from "@clerk/nextjs/server";
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
@@ -229,6 +230,9 @@ export async function updateGroup(_: Prev, fd: FormData) {
     const lastSettledDay = periodChanged ? settledAfterSwitch({ ...cur, ...data }) : undefined;
     await db.group.update({ where: { id: groupId }, data: { ...data, teamsEnabled: enabled, ...(badgesSince !== undefined ? { badgesSince } : {}), ...(lastSettledDay ? { lastSettledDay } : {}) } });
     if (enabled || teams.length) await saveTeams(groupId, teams);
+    // Dönem ya da saat değişti: telefonlardaki sabit kart ve widget, uygulama açılmadan yeni düzene geçsin
+    const hours = (data.deadlineMinute !== undefined && data.deadlineMinute !== cur.deadlineMinute) || (data.startMinute !== undefined && data.startMinute !== cur.startMinute);
+    if (periodChanged || (hours && (data.periodType ?? cur.periodType) === "WEEKLY")) pushStickyPlan(groupId);
     // Sohbeti ve gün kartlarını açık olanlar yeni kuralları (eser adları vb.) hemen görsün
     await publish(groupId, { type: "refresh", reason: "settings" });
     refresh();

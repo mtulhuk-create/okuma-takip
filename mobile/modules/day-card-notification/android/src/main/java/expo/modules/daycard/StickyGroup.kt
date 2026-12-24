@@ -26,6 +26,7 @@ object StickyGroup {
   const val ACTION_PAGE = "expo.modules.daycard.STICKY_PAGE"
   const val ACTION_REFRESH = "expo.modules.daycard.STICKY_REFRESH"
   const val ACTION_RESET = "expo.modules.daycard.STICKY_RESET"
+  const val ACTION_TURN = "expo.modules.daycard.WEEK_TURN"
   const val ACTION_WIDGETS = "expo.modules.daycard.WIDGETS_REFRESH"
   /** Ok ile kart değiştirildikten bu kadar sonra ilk karta (varsayılan) dönülür */
   private const val RESET_MS = 30_000L
@@ -40,6 +41,10 @@ object StickyGroup {
     val deadline: Long = 0L,
     /** Açık (alt alta) hâlde gösterilecek geniş görünüm; yoksa kapalı hâli (ezan: günün tüm vakitleri) */
     val big: (() -> RemoteViews)? = null,
+    /** Açık hâlde karta dokununca uygulamada açılacak yer */
+    val open: String = "okumatakip://",
+    /** Açık hâldeki etiketi (yoksa label) */
+    val listLabel: String? = null,
     val view: () -> RemoteViews,
   )
 
@@ -153,10 +158,12 @@ object StickyGroup {
       val item = RemoteViews(context.packageName, R.layout.okuma_sticky_item)
       // Kartlar arasında ince çizgi (ilk kartın üstünde yok)
       if (i == 0) item.setViewVisibility(R.id.sg_divider, android.view.View.GONE)
-      item.setTextViewText(R.id.sg_label, p.label)
+      item.setTextViewText(R.id.sg_label, p.listLabel ?: p.label)
       item.setTextColor(R.id.sg_label, p.color)
       item.removeAllViews(R.id.sg_body)
       item.addView(R.id.sg_body, (p.big ?: p.view)())
+      // İlk dokunuş bildirimi açar, açık karta dokununca uygulama o kartın ekranında açılır (butonlar kendi işini yapar)
+      CardWidgets.open(context, p.open, 7200 + i)?.let { item.setOnClickPendingIntent(R.id.sg_item, it) }
       big.addView(R.id.sg_list, item)
     }
 
@@ -178,7 +185,8 @@ object StickyGroup {
     // Gün kartında kalan süre başlıkta sayar
     if (page.deadline > 0) builder.setUsesChronometer(true).setChronometerCountDown(true).setWhen(page.deadline).setShowWhen(true)
     else builder.setShowWhen(false)
-    // Dokunma uygulamayı açmaz: bildirim açılıp kartlar alt alta görünür
+    // Kapalı bildirime dokunmak uygulamayı açmaz (içerik niyeti yok): bildirim açılıp kartlar alt alta görünür;
+    // açık hâlde kartlara dokunmak uygulamayı açar
     try {
       nm.notify(SUMMARY_ID, builder.build())
     } catch (_: SecurityException) {
@@ -213,6 +221,7 @@ class StickyReceiver : BroadcastReceiver() {
       StickyGroup.ACTION_PAGE -> runCatching { StickyGroup.move(context, intent.getIntExtra("delta", 1)) }
       StickyGroup.ACTION_REFRESH -> runCatching { StickyGroup.refresh(context) }
       StickyGroup.ACTION_RESET -> runCatching { StickyGroup.reset(context) }
+      StickyGroup.ACTION_TURN -> runCatching { WeekCard.turn(context) }
       StickyGroup.ACTION_WIDGETS -> runCatching { CardWidgets.updateDay(context) }
     }
   }

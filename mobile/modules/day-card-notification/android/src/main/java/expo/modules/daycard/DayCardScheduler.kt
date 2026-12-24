@@ -45,6 +45,15 @@ object DayCardScheduler {
     arm(context, showOpen = false)
   }
 
+  /** Grubun planlı kartlarını siler (hesap dönemi değişti: eski düzenin kartı açılmasın) */
+  fun drop(context: Context, groupId: String): List<JSONObject> {
+    val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    val (gone, keep) = items(context).partition { it.optString("id") == groupId }
+    for (p in gone) am.cancel(intent(context, keyOf(p)))
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, JSONArray(keep).toString()).apply()
+    return gone
+  }
+
   /** Alarmları kurar; showOpen: açılışta (yeniden başlatma) şu an açık olan günün kartını da gösterir */
   fun arm(context: Context, showOpen: Boolean) {
     val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager

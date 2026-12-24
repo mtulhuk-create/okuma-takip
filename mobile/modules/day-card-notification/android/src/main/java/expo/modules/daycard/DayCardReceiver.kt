@@ -14,12 +14,41 @@ import java.net.URL
 class DayCardReceiver : BroadcastReceiver() {
   companion object {
     const val ACTION = "expo.modules.daycard.ACTION"
+    private val QUEUE = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val LABEL = mapOf("kefaret" to "Kefaret okuması", "read" to "Okudum", "all" to "Okudum", "min" to "Alt sınır", "none" to "Okumadım")
+  }
+
+  /**
+   * Haftalık kart: Okudum / Alt sınır her basışta ekler, Sil son okumayı siler. Hızlı basışlar sırayla gider
+   * (biri diğerini ezmesin); kart sunucunun döndürdüğü hâliyle çizilir.
+   */
+  private fun week(context: Context, id: String, choice: String) {
+    val pending = goAsync()
+    DayCardRenderer.load(context, id)?.let { DayCardRenderer.render(context, it, "Gönderiliyor…", silent = true) }
+    QUEUE.execute {
+      try {
+        val p = DayCardRenderer.load(context, id) ?: return@execute
+        val (ok, res) = post(p.optString("apiUrl"), p.optString("token"), choice, null, null, stack = choice != "kefaret")
+        // Yanıt beklenirken anlık bildirimle gelen güncelleme ezilmesin
+        val cur = DayCardRenderer.load(context, id) ?: p
+        if (ok && res != null) {
+          res.optJSONObject("week")?.let { cur.put("week", it) }
+          res.optJSONObject("day")?.let { cur.put("seg", it) }
+        }
+        val done = when (choice) { "erase" -> "Son okuma silindi ✓"; "kefaret" -> "Kaydedildi ✓"; else -> "${LABEL[choice]} eklendi ✓" }
+        DayCardRenderer.render(context, cur, if (ok) done else res?.optString("error")?.takeIf { it.isNotEmpty() } ?: "Bildirilemedi", silent = true)
+      } catch (_: Throwable) {
+        DayCardRenderer.load(context, id)?.let { DayCardRenderer.render(context, it, "Gönderilemedi: internet yok", silent = true) }
+      } finally {
+        pending.finish()
+      }
+    }
   }
 
   override fun onReceive(context: Context, intent: Intent) {
     val id = intent.getStringExtra("id") ?: return
     val choice = intent.getStringExtra("choice") ?: return
+    if (intent.getBooleanExtra("week", false)) return week(context, id, choice)
     val bookId = intent.getStringExtra("bookId")
     val bookChoice = intent.getStringExtra("bookChoice")
     val p = DayCardRenderer.load(context, id) ?: return
@@ -143,7 +172,7 @@ class DayCardReceiver : BroadcastReceiver() {
     p.put("seg", JSONObject(seg as Map<*, *>))
   }
 
-  private fun post(apiUrl: String, token: String, choice: String, bookId: String?, bookChoice: String?): Pair<Boolean, JSONObject?> {
+  private fun post(apiUrl: String, token: String, choice: String, bookId: String?, bookChoice: String?, stack: Boolean = false): Pair<Boolean, JSONObject?> {
     val conn = URL("${apiUrl.trimEnd('/')}/api/quick-report").openConnection() as HttpURLConnection
     return try {
       conn.requestMethod = "POST"
@@ -153,7 +182,7 @@ class DayCardReceiver : BroadcastReceiver() {
       conn.setRequestProperty("content-type", "application/json")
       conn.setRequestProperty("x-app-variant", "full")
       // toggle: uygulamadaki gibi aynı butona tekrar basınca geri alınır
-      val body = JSONObject().put("token", token).put("choice", choice).put("toggle", true).apply {
+      val body = JSONObject().put("token", token).put("choice", choice).put(if (stack) "stack" else "toggle", true).apply {
         if (bookId != null && bookChoice != null) put("bookId", bookId).put("bookChoice", bookChoice)
       }.toString()
       conn.outputStream.use { it.write(body.toByteArray()) }

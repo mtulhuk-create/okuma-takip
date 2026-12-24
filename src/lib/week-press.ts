@@ -76,7 +76,7 @@ export function applyWeekPress(input: { books: BookLog[]; marks: Record<string, 
     }
   } else if (press.op === "erase") {
     let done = false;
-    for (const day of Object.keys(marks).filter((k) => k <= localDay).sort().reverse()) {
+    for (const day of Object.keys(marks).sort().reverse()) {
       while (!done && marks[day].h?.length) {
         const e = popEntry(marks[day])!;
         const sub = take(e.add);

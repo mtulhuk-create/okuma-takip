@@ -3,6 +3,7 @@ import type { Group, Team } from "@prisma/client";
 import { linkedGroupNames } from "./book-links";
 import { getDb } from "./db";
 import { BAB_PER_PAGE, dayChoiceOf, parseDayMarks, scorePages, weekBar, todayBookPages, categoryOf, isBabBook, kefaretStep, parseBookLogs, penaltyFor, rulesFor, splitKefaret, teamTiers, toPages, type BookLog, type ReadUnit, type Tier } from "./rules";
+import { stickyWeek, type StickyWeek } from "./sticky";
 import { nextErase } from "./week-press";
 import { activeBadges, type BadgeTag } from "./badges";
 import { memberStreaks, streakTag } from "./history";
@@ -79,7 +80,9 @@ export type DayCard = {
     presses?: number;
     lastOp?: "add" | "erase" | null;
     /** Sil butonunun şimdi sileceği miktar (0: silinecek okuma yok) */
-    erase?: number };
+    erase?: number;
+    /** Sabit bildirim ve widget'ın haftalık kartı */
+    sticky?: StickyWeek };
 };
 
 type Member = { userId: string; teamId: string | null; joinedAt: Date; user: { id: string; name: string; imageUrl: string | null; initial?: string } };
@@ -235,6 +238,7 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
       const i = barOrder.findIndex((m) => m.userId === meId);
       if (i >= 0) Object.assign(card, { weekBarMe: i, meId });
     }
+    if (card.weekly && open) card.weekly.sticky = stickyWeek(card, group, now) ?? undefined;
     // Ceza hesabı yapılmış günlerde (lastSettledDay) yazılan cezalar esas alınır
     card.penaltyFinal = !open && (written.has(dayKey) || (!!group.lastSettledDay && group.lastSettledDay >= dayKey));
     card.penaltyTotal = card.penaltyFinal ? (written.get(dayKey) ?? 0) : projected;

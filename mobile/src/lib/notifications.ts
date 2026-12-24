@@ -1,6 +1,6 @@
 // Okuma günü hatırlatmaları cihazda planlanır; böylece internet ya da push servisi olmadan da tam zamanında gelir.
 // Telefona yalnızca üç tür bildirim gelir: sabit gün/kaza kartı, okuma hatırlatmaları ve grup mesajları.
-import { DAY_NAMES } from "./format";
+import { DAY_NAMES, formatWeekRange } from "./format";
 import * as Notifications from "expo-notifications";
 import { EZAN_PREFIX } from "./ezan";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -166,6 +166,31 @@ function legacyBooks(books: PayloadBook[]): PayloadBook[] {
   return [all, ...conv];
 }
 
+/** Haftalık sabit kart verisi; gelecek haftalar için boş (okuma yok, gün sınırları kaydırılmış) */
+function stickyWeekOf(card: DayCard | undefined, dayKey: string) {
+  const w = card?.weekly?.sticky;
+  if (!card || !w) return undefined;
+  const shift = Date.parse(dayKey) - Date.parse(card.dayKey);
+  if (!shift) return w;
+  const pages = (b: { bab?: boolean }, n: number) => toPages(n, b.bab);
+  const list = w.books;
+  const sum = (f: (b: (typeof list)[number]) => number) => list.reduce((s, b) => s + pages(b, f(b)), 0);
+  return {
+    ...w,
+    range: formatWeekRange(dayKey),
+    bars: w.bars.map(() => "......."),
+    ends: w.ends.map((e) => e + shift),
+    pages: 0,
+    restAll: sum((b) => b.g),
+    restMin: sum((b) => b.m),
+    erase: 0,
+    today: null,
+    todayIdx: 0,
+    kefOn: false,
+    books: w.books.map((b) => ({ ...b, p: 0 })),
+  };
+}
+
 /**
  * Uygulamadaki gün kartının özü: başlık, kalan süre, ilerleme, kefaret ve eser butonları + çentikler.
  * Gelecek günler için (gün başı alarmı) eserler bugünkü karttan, okuma bilgisi boş olarak alınır.
@@ -245,6 +270,7 @@ function dayCardPayload(g: Schedule["groups"][number], p: Schedule["groups"][num
     // Gün görünümünde ceza yazılmaz (ceza haftanın sonunda)
     fineMin: dayMode ? 0 : (base?.fine?.min ?? 0),
     fineNone: dayMode ? 0 : (base?.fine?.none ?? 0),
+    week: g.weekly ? stickyWeekOf(entry?.card, p.dayKey) : undefined,
     kefaretLine: plan ? `Kefaret ${plan.doneDays}${today && me?.kefaret ? "+1" : !today && base?.kefaret ? "+1" : ""}/${plan.days} gün · ${plan.earned}/${plan.discountTotal} TL silindi` : null,
   };
 }
