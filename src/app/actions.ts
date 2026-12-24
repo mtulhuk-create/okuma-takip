@@ -288,10 +288,9 @@ export async function reportReading(_: Prev, fd: FormData) {
   return run(async () => {
     const user = await actionUser();
     const raw = str(fd, "choice") || "all";
-    // Haftalık kart: "erase" okumaları gün gün siler, "undo" bugünkü son işlemi (ekleme / silme) geri alır
-    const undo = raw === "undo";
-    const erase = raw === "erase";
-    const choice = (undo || erase ? "all" : raw) as ReportChoice;
+    // Eski uygulamalardaki Sil / geri al butonları kaldırıldı
+    if (raw === "undo" || raw === "erase") throw new Error("Bu buton kaldırıldı; güncel kart için sayfayı yenile ya da uygulamayı yeniden aç");
+    const choice = raw as ReportChoice;
     if (!["all", "min", "none", "pages", "kefaret"].includes(choice)) throw new Error("Geçersiz seçim");
     const groupId = str(fd, "groupId");
     const bookChoice = str(fd, "bookChoice") as "read" | "min" | "none";
@@ -302,9 +301,6 @@ export async function reportReading(_: Prev, fd: FormData) {
       bookChoice: ["read", "min", "none"].includes(bookChoice) ? bookChoice : undefined,
       bookPages: parseBookPages(fd.get("bookPages")),
       toggle: str(fd, "toggle") === "1",
-      stack: str(fd, "stack") === "1",
-      undo,
-      erase,
       // Çevrimdışı kuyruktan gelen işlem
       ...(str(fd, "at") && str(fd, "dayKey") ? { at: new Date(str(fd, "at")), dayKey: str(fd, "dayKey") } : {}),
     });
@@ -314,14 +310,7 @@ export async function reportReading(_: Prev, fd: FormData) {
     if (!log) return rules.weekly ? "Haftalık bildirim geri alındı · beklemede." : "Bildirim geri alındı · beklemede. Gün sonuna kadar bildirmezsen okumadı sayılırsın.";
     const f = (n: number) => formatAmount(n, log.unit, true);
     if (log.kefaret > 0) return `Kefaret okuması bildirildi: ${f(log.pages)}. Gün kapanınca indirimin bu güne düşen payı borcundan düşülür.`;
-    if (log.pages >= rules.targetPages && !erase) return `Harika! ${f(log.pages)} bildirildi`;
-    // Haftalık butonlar: o günün okuması eklendi / geri alındı
-    if (rules.weekly && "day" in res && res.day) {
-      const word = { all: "okudum", min: "alt sınırı okudum", none: "okumadım" } as const;
-      const d = res.day;
-      const head = d.undo ? "Son işlem geri alındı" : d.erase ? "Son okuma silindi" : d.choice ? `Bugün: ${word[d.choice]}${d.presses > 1 ? ` ×${d.presses}` : ""}` : "Bugünkü işaret geri alındı";
-      return `${head} · bu hafta ${f(log.pages)} / ${f(rules.targetPages)}`;
-    }
+    if (log.pages >= rules.targetPages) return `Harika! ${f(log.pages)} bildirildi`;
     if (rules.weekly) return `Bu hafta ${f(log.pages)} girildi. Haftalık hedef ${f(rules.targetPages)} — hesap gününe kadar güncelleyebilirsin.`;
     return `${f(log.pages)} bildirildi. Hedef ${f(rules.targetPages)} — son saate kadar güncelleyebilirsin.`;
   });

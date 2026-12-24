@@ -1,4 +1,3 @@
-import type { StickyWeek } from "../../modules/day-card-notification";
 /** initial: avatar harfi (hesap adının baş harfi; eski sunucuda yok) */
 /** Ekip hiyerarşisi çerçevesi (gruba özel): altın en üst ekip */
 export type Tier = "gold" | "silver" | "bronze";
@@ -136,14 +135,14 @@ export type DayCard = {
   penaltyFinal?: boolean;
   /** Ayrıntı kapalı: read = bildirenler, pending = bildirmeyenler */
   simple?: boolean;
-  /** Haftalık kart (eski sunucuda yok): hesap günü (0 = Pazar), hesaba kalan gün, günlük hedef / alt sınır */
   /** Haftalık grup: kişi sırasıyla 7 günlük çubuk ("g" hedef, "o" alt sınır, "r" okumadı, "." boş) */
   weekBar?: string[];
   /** weekBar içinde kullanıcının kendi sırası */
   weekBarMe?: number;
   /** Kullanıcının kimliği */
   meId?: string;
-  weekly?: { weekDay: number; daysLeft: number; daily: number; dailyMin: number; today?: "all" | "min" | "none" | null; todayBooks?: Record<string, number | null>; marks?: Record<string, (number | null)[]>; presses?: number; lastOp?: "add" | "erase" | null; erase?: number; sticky?: StickyWeek };
+  /** Haftalık kart (yalnızca haftanın son günü; hafta içi sıradan gün kartı): günlük hedef / alt sınır, bugünkü seçim, 7 günün işareti */
+  weekly?: { weekDay: number; daysLeft: number; daily: number; dailyMin: number; today?: "all" | "min" | "none" | null; marks?: Record<string, (number | null)[]> };
 };
 
 export type Stats = { read: number; min: number; none: number; pages: number; minutes?: number };

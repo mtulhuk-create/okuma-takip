@@ -1,9 +1,9 @@
 // Profildeki "Deneme bildirimi gönder": bu kullanıcının cihazlarına gün kartı bildirimi gönderir.
 import { auth } from "@clerk/nextjs/server";
 import { getDb } from "@/lib/db";
-import { dayCardPush } from "@/lib/day-push";
+import { cardLogs, dayCardPush } from "@/lib/day-push";
 import { notifyUsers } from "@/lib/notify";
-import { openPeriod } from "@/lib/schedule";
+import { openCardPeriod } from "@/lib/schedule";
 
 export async function POST() {
   const { userId } = await auth();
@@ -14,13 +14,13 @@ export async function POST() {
   const now = new Date();
   const memberships = await db.groupMember.findMany({ where: { userId, status: "ACTIVE" }, include: { group: { include: { teams: true } } } });
   for (const m of memberships) {
-    const period = openPeriod(now, m.group);
+    const period = openCardPeriod(now, m.group);
     if (!period) continue;
     const [total, logs] = await Promise.all([
       db.groupMember.count({ where: { groupId: m.groupId, status: "ACTIVE" } }),
-      db.readingLog.findMany({ where: { groupId: m.groupId, dayKey: period.dayKey }, select: { pages: true, minPages: true } }),
+      cardLogs(m.group, period.dayKey),
     ]);
-    const done = logs.filter((l) => l.pages > 0 && l.pages >= l.minPages).length;
+    const done = logs.filter((l) => l.read).length;
     await notifyUsers([userId], { ...(await dayCardPush(m.group, m, period, { done, total })), renotify: true }, { push: true });
     return Response.json({ ok: true, devices: subs });
   }

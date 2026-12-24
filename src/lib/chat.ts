@@ -10,7 +10,7 @@ import { dueView } from "./due-view";
 import { mediaEnabled, mediaView } from "./media";
 import { pushLater } from "./fcm";
 import { publish } from "./realtime";
-import { MIN, currentPeriod, defaultDueAt, isWeekly, openPeriod } from "./schedule";
+import { MIN, currentCardPeriod, defaultDueAt, isWeekly, openCardPeriod } from "./schedule";
 
 const PAGE = 40;
 const publicUser = { select: { id: true, name: true, accountName: true, imageUrl: true } } as const;
@@ -20,7 +20,7 @@ const publicUser = { select: { id: true, name: true, accountName: true, imageUrl
 const ensured = new Set<string>();
 
 export async function ensureDayCard(group: Group, now = new Date()) {
-  const p = currentPeriod(now, group);
+  const p = currentCardPeriod(now, group);
   const key = `${group.id}:${p.dayKey}`;
   if (ensured.has(key)) return false;
   const res = await getDb().message.createMany({
@@ -28,6 +28,8 @@ export async function ensureDayCard(group: Group, now = new Date()) {
     data: [{ groupId: group.id, kind: "DAY", dayKey: p.dayKey, createdAt: isWeekly(group) && now > p.start ? now : p.start }],
     skipDuplicates: true,
   });
+  // Haftalık kartın mesajı hafta başında açılmış olabilir (eski düzen): günü gelince güncel yerine taşınır
+  if (!res.count && isWeekly(group)) await getDb().message.updateMany({ where: { groupId: group.id, kind: "DAY", dayKey: p.dayKey, createdAt: { lt: p.start } }, data: { createdAt: now } });
   if (ensured.size > 5000) ensured.clear();
   ensured.add(key);
   return res.count > 0;
@@ -62,7 +64,7 @@ export const CARD_SINK_MS = 20 * MIN;
  * bulunduğu yerden alıp sohbetin en altına koyar (herkes için). Kapanmış günlerin kartına dokunulmaz.
  */
 export async function sinkDayCard(group: Group, now = new Date()) {
-  const p = openPeriod(now, group);
+  const p = openCardPeriod(now, group);
   if (!p) return false;
   const db = getDb();
   const last = await db.message.findFirst({ where: { groupId: group.id }, orderBy: { createdAt: "desc" }, select: { kind: true, dayKey: true, createdAt: true } });
@@ -136,12 +138,14 @@ export async function getChatPage(groupId: string, userId: string, before?: Date
       pushLater([userId], { type: "read", groupId });
     }
   }
-  const today = currentPeriod(new Date(), group).dayKey;
+  const today = currentCardPeriod(new Date(), group).dayKey;
   const dayKeys = page.filter((m) => m.kind === "DAY" && m.dayKey).map((m) => m.dayKey!);
   // Bugünün kartı sayfada olmasa da (çok mesaj atıldıysa) sohbet başlığındaki kısayol için hesaplanır
   const cards = await getDayCards(group, group.members, before || dayKeys.includes(today) ? dayKeys : [...dayKeys, today], userId);
 
-  const messages = page.map((m) => ({
+  // Günü gelmemiş kart (haftanın son gününün haftalık kartı) gösterilmez
+  const upcoming = (k: string | null) => !!k && !!cards[k] && Date.parse(cards[k].start) > Date.now();
+  const messages = page.filter((m) => m.kind !== "DAY" || !upcoming(m.dayKey)).map((m) => ({
     id: m.id,
     kind: m.kind,
     text: m.text,

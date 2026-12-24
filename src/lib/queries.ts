@@ -6,14 +6,14 @@ import { memberStreaks, streakTag } from "./history";
 import { maintainLater } from "./maintenance";
 import { dueView } from "./due-view";
 import { withShownName } from "./names";
-import { describePenalty, rulesFor, teamTiers } from "./rules";
+import { dayRulesFor, describePenalty, rulesFor, teamTiers, weekDayLog } from "./rules";
 import { getDb } from "./db";
 
 // Diğer kullanıcılar hakkında dışarıya yalnızca bu alanlar verilir
 const publicUser = { select: { id: true, name: true, username: true, imageUrl: true } } as const;
 // Grup içinde gösterilen kullanıcılar: ad, grup ayarına göre (girdiği / hesap adı / ikisi)
 const groupUser = { select: { id: true, name: true, accountName: true, username: true, imageUrl: true } } as const;
-import { currentPeriod, defaultDueAt, openPeriod, periodFor, shiftPeriodKey } from "./schedule";
+import { alignKey, currentCardPeriod, currentPeriod, defaultDueAt, isWeekdayCard, openCardPeriod, openPeriod, periodFor, shiftPeriodKey } from "./schedule";
 import { unreadCounts } from "./unread";
 
 /** Bugün sayfası: her grup için güncel gün kartı ve son 7 günün özeti. */
@@ -42,14 +42,14 @@ export async function myGroupsToday(userId: string) {
       const { members: rawMembers, ...group } = m.group;
       const members = rawMembers.map((x) => ({ ...x, user: withShownName(x.user, group.nameDisplay) }));
       const rules = rulesFor(group, m);
-      const period = currentPeriod(now, group);
+      const period = currentCardPeriod(now, group);
       const cards = await getDayCards(group, members, [period.dayKey], userId);
       return {
         group: { id: group.id, name: group.name, startMinute: group.startMinute, deadlineMinute: group.deadlineMinute, visibility: group.visibility },
         role: m.role,
         rules,
         period,
-        open: openPeriod(now, group),
+        open: openCardPeriod(now, group),
         card: cards[period.dayKey],
       };
     }),
@@ -190,11 +190,11 @@ export async function getGroupsOverview(userId: string, q: string) {
 
   // Bugünkü durum: kaç kişi bildirdi, ben bildirdim mi, grupta borcum
   const now = new Date();
-  const periods = new Map(mine.map((m) => [m.groupId, currentPeriod(now, m.group)]));
+  const periods = new Map(mine.map((m) => [m.groupId, currentCardPeriod(now, m.group)]));
   const ids = mine.map((m) => m.groupId);
   const [logs, debts, openDues, unread] = ids.length
     ? await Promise.all([
-        db.readingLog.findMany({ where: { groupId: { in: ids }, dayKey: { in: [...new Set([...periods.values()].map((p) => p.dayKey))] } }, select: { groupId: true, userId: true, dayKey: true, pages: true, minPages: true } }),
+        db.readingLog.findMany({ where: { groupId: { in: ids }, dayKey: { in: [...new Set(mine.map((m) => alignKey(periods.get(m.groupId)!.dayKey, m.group)))] } }, select: { groupId: true, userId: true, dayKey: true, pages: true, minPages: true, books: true, dayMarks: true, unit: true } }),
         db.penalty.groupBy({ by: ["groupId"], where: { userId, groupId: { in: ids }, status: { in: ["UNPAID", "IN_DUE"] } }, _sum: { amount: true } }),
         db.paymentDue.findMany({ where: { userId, groupId: { in: ids }, status: { in: ["PENDING", "SUBMITTED", "OVERDUE"] } }, orderBy: { dueAt: "asc" } }),
         unreadCounts(userId, mine),
@@ -202,9 +202,14 @@ export async function getGroupsOverview(userId: string, q: string) {
     : [[], [], [], new Map<string, number>()];
   const today = mine.map((m) => {
     const p = periods.get(m.groupId)!;
-    const dayLogs = logs.filter((l) => l.groupId === m.groupId && l.dayKey === p.dayKey);
+    // Haftalık grubun hafta içi kartında bugünün işareti, son gün haftanın toplamı
+    const weekday = isWeekdayCard(p.dayKey, m.group);
+    const dayLogs = logs.filter((l) => l.groupId === m.groupId && l.dayKey === alignKey(p.dayKey, m.group)).flatMap((l) => {
+      const v = weekday ? weekDayLog(l, p.dayKey) : l;
+      return v ? [{ userId: l.userId, pages: v.pages, minPages: v.minPages }] : [];
+    });
     const myLog = dayLogs.find((l) => l.userId === userId);
-    const rules = rulesFor(m.group, m);
+    const rules = (weekday ? dayRulesFor : rulesFor)(m.group, m);
     return {
       groupId: m.groupId,
       dayKey: p.dayKey,
