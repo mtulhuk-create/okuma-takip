@@ -3,16 +3,13 @@ import { ensureDayCard } from "./chat";
 import { getDb } from "./db";
 import { notifyEach } from "./notify";
 import { publish } from "./realtime";
-import { formatAmount, penaltyFor, rulesFor, scorePages } from "./rules";
-import { DAY, DAY_NAMES, MIN, alignKey, currentPeriod, isWeekly, lastClosedPeriod, minuteToTime, openPeriod, periodFor, shiftDayKey, shiftPeriodKey } from "./schedule";
-import { DAY_ACTIONS, sendDayStart } from "./day-push";
+import { dayRulesFor, formatAmount, penaltyFor, rulesFor, scorePages } from "./rules";
+import { DAY, MIN, alignKey, currentPeriod, isWeekCard, isWeekdayCard, isWeekly, lastClosedPeriod, minuteToTime, openCardPeriod, periodFor, shiftDayKey, shiftPeriodKey } from "./schedule";
+import { cardLogs, DAY_ACTIONS, sendDayStart } from "./day-push";
 import { processDues } from "./dues";
 import { finalizeVotes, processBadges } from "./badges";
 import { processKefaretDay } from "./kefaret";
 import { signQuickToken } from "./token";
-import { fcmEnabled, pushData } from "./fcm";
-import { cardBooks } from "./reading";
-
 
 type G = Group & { teams: Team[] };
 
@@ -73,12 +70,10 @@ export async function runCron(now = new Date()) {
     stats.penalties += await settleGroup(g, now);
 
     // Hatırlatma ve son çağrı (web push)
-    const open = openPeriod(now, g);
+    const open = openCardPeriod(now, g);
     if (!open) continue;
     // Yeni gün başladı: gün kartı bildirimi (ilk 3 saat içinde, bir kez)
     if (now.getTime() - open.start.getTime() < 3 * 3_600_000) await sendDayStart(g, open).catch(() => 0);
-    // Haftalık grup: telefondaki sabit kart yeni günün işaretine (boş) döner
-    if (isWeekly(g)) await refreshWeekCards(g, open.dayKey, now).catch((e) => console.error("haftalık kart", e));
     const minsLeft = Math.ceil((open.deadline.getTime() - now.getTime()) / MIN);
     let kind: string | null = null;
     if (minsLeft <= 10 && minsLeft >= 1) kind = "CD";
@@ -88,23 +83,26 @@ export async function runCron(now = new Date()) {
     // Gün başladıktan sonra katılanlar da hatırlatılır (ceza yazılmasa da bildirebilirler)
     const members = await db.groupMember.findMany({ where: { groupId: g.id, status: "ACTIVE" } });
     if (!members.length) continue;
-    const reported = new Set((await db.readingLog.findMany({ where: { groupId: g.id, dayKey: open.dayKey }, select: { userId: true } })).map((l) => l.userId));
+    const reported = new Set((await cardLogs(g, open.dayKey)).filter((l) => l.done).map((l) => l.userId));
     const sent = new Set((await db.notificationLog.findMany({ where: { groupId: g.id, key: open.dayKey, kind }, select: { userId: true } })).map((a) => a.userId));
     const targets = members.filter((m) => !reported.has(m.userId) && !sent.has(m.userId));
     if (!targets.length) continue;
     await db.notificationLog.createMany({ data: targets.map((m) => ({ groupId: g.id, userId: m.userId, key: open.dayKey, kind: kind! })), skipDuplicates: true });
 
+    // Haftalık grupta hafta içi kartlar sıradan gün kartıdır; ceza yalnızca haftanın son gününde
+    const week = isWeekCard(open.dayKey, g);
+    const weekday = isWeekdayCard(open.dayKey, g);
     const deadlineText = minuteToTime(g.deadlineMinute);
     const items = await Promise.all(
       targets.map(async (m) => {
-        const r = rulesFor(g, m);
+        const r = (weekday ? dayRulesFor : rulesFor)(g, m);
         const token = await signQuickToken(m.userId, g.id, open.dayKey, open.deadline);
         const msg =
           kind === "REMINDER"
-            ? isWeekly(g)
-              ? { title: `📚 ${g.name}: haftalık hesap`, body: `Bu haftaki ${formatAmount(r.targetPages, r.readUnit, true)} okumanı henüz bildirmedin. Son bildirim ${DAY_NAMES[g.weekDay]} ${deadlineText}.`, tag: `rem-${g.id}` }
+            ? week
+              ? { title: `📚 ${g.name}: haftalık hesap`, body: `Bu haftaki ${formatAmount(r.targetPages, r.readUnit, true)} henüz tamamlanmadı. Hesap bugün ${deadlineText}.`, tag: `rem-${g.id}` }
               : { title: `📚 ${g.name}: okuma hatırlatması`, body: `Bugünkü ${formatAmount(r.targetPages, r.readUnit, true)} okumanı henüz bildirmedin. Son bildirim saati ${deadlineText}.`, tag: `rem-${g.id}` }
-            : { title: `⏳ ${minsLeft} dakika kaldı · ${g.name}`, body: `Son bildirim ${deadlineText}. Okuduysan hemen bildir, yoksa ceza yazılacak!`, tag: `cd-${g.id}`, renotify: true };
+            : { title: `⏳ ${minsLeft} dakika kaldı · ${g.name}`, body: `Son bildirim ${deadlineText}. ${weekday ? "Okuduysan bugünü işaretle." : "Okuduysan hemen bildir, yoksa ceza yazılacak!"}`, tag: `cd-${g.id}`, renotify: true };
         return { userId: m.userId, msg: { ...msg, url: `/bildir/${g.id}?t=${encodeURIComponent(token)}`, token, actions: DAY_ACTIONS } };
       }),
     );
@@ -117,23 +115,6 @@ export async function runCron(now = new Date()) {
   await db.notificationLog.deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - 30 * DAY) } } });
   await db.groupEvent.deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - DAY) } } });
   return stats;
-}
-
-/** Haftalık grupta her sabah: üyelerin telefonundaki sabit kartta bugünün işaretleri (yeni gün: hepsi boş) */
-async function refreshWeekCards(g: G, dayKey: string, now: Date) {
-  if (!fcmEnabled()) return;
-  const db = getDb();
-  const [members, logs] = await Promise.all([
-    db.groupMember.findMany({ where: { groupId: g.id, status: "ACTIVE" }, select: { userId: true } }),
-    db.readingLog.findMany({ where: { groupId: g.id, dayKey }, select: { userId: true, books: true, pages: true, dayMarks: true, kefaret: true } }),
-  ]);
-  const byUser = new Map(logs.map((l) => [l.userId, l]));
-  await Promise.allSettled(
-    members.map((m) => {
-      const log = byUser.get(m.userId) ?? null;
-      return pushData([m.userId], { type: "reported", groupId: g.id, dayKey, reported: "0", books: JSON.stringify(cardBooks(g, dayKey, log, now)), kefaretOn: log && log.kefaret > 0 ? "1" : "0" });
-    }),
-  );
 }
 
 export { processDues } from "./dues";

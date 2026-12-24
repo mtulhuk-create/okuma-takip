@@ -260,10 +260,7 @@ export function scorePages(l: { pages: number; requiredPages: number; minPages: 
  * bc: eser başına seçim; c: tüm eserler aynıysa o seçim, değilse "mix".
  */
 export type DayChoice = "all" | "min" | "none";
-/** Bugün yapılan işlem (geri almak için): ekleme ya da silme (silinen günün basışı ve düşen miktar) */
-export type WeekOp = { t: "add" } | { t: "erase"; day?: string; e?: { c: DayChoice; add: Record<string, number> }; sub: Record<string, number> };
-/** h: o günkü basışlar sırayla; u: o gün yapılan işlemler (son işlemi geri almak için) */
-export type DayMark = { c: DayChoice | "mix"; add: Record<string, number>; bc: Record<string, DayChoice>; h?: { c: DayChoice; add: Record<string, number> }[]; u?: WeekOp[] };
+export type DayMark = { c: DayChoice | "mix"; add: Record<string, number>; bc: Record<string, DayChoice> };
 export function parseDayMarks(v: unknown): Record<string, DayMark> {
   if (!v || typeof v !== "object" || Array.isArray(v)) return {};
   const out: Record<string, DayMark> = {};
@@ -272,13 +269,7 @@ export function parseDayMarks(v: unknown): Record<string, DayMark> {
     const add = m.add && typeof m.add === "object" ? m.add : {};
     // Eski kayıt (bc yok): tüm eserler aynı seçim
     const bc = m.bc && typeof m.bc === "object" ? m.bc : m.c !== "mix" ? Object.fromEntries(Object.keys(add).map((id) => [id, m.c as DayChoice])) : {};
-    // Basış geçmişi yoksa (eski kayıt) eklemeler seçimlerine göre tek basış sayılır
-    const h = Array.isArray(m.h)
-      ? m.h.filter((e) => e && typeof e.add === "object" && ["all", "min"].includes(e.c))
-      : (["all", "min"] as const).map((c) => ({ c, add: Object.fromEntries(Object.entries(add).filter(([id, n]) => n > 0 && bc[id] === c)) })).filter((e) => Object.keys(e.add).length);
-    // İşlem listesi yoksa (eski kayıt) her basış bir ekleme sayılır
-    const u: WeekOp[] = Array.isArray(m.u) ? m.u.filter((x) => x && (x.t === "add" || (x.t === "erase" && !!x.sub && typeof x.sub === "object"))) : h.map(() => ({ t: "add" }));
-    out[k] = { c: m.c as DayMark["c"], add, bc, h, u };
+    out[k] = { c: m.c as DayMark["c"], add, bc };
   }
   return out;
 }
@@ -291,10 +282,17 @@ export function dayChoiceOf(mark: DayMark | undefined): DayChoice | null {
   return !v.length ? null : v.includes("none") ? "none" : v.includes("min") ? "min" : "all";
 }
 
-/** Haftalık kartta (hesap gününden önce) bugünün eser başına işareti: işaretli eserde o gün eklenen miktar, değilse null */
-export function todayBookPages(books: { id: string }[], mark: DayMark | undefined) {
-  return books.map((b) => ({ id: b.id, pages: mark?.bc[b.id] ? (mark.add[b.id] ?? 0) : null }));
+type LogView = { pages: number; requiredPages: number; minPages: number; kefaret: number; unit?: ReadUnit | null; books: BookLog[] };
+/** Haftalık kayıttan bir günün okuması, günlük kayıt biçiminde (günlük hedeflerle); o gün işaret yoksa null */
+export function weekDayLog(log: { books: unknown; dayMarks?: unknown; unit?: ReadUnit | null } | null | undefined, dayKey: string): LogView | null {
+  const mark = parseDayMarks(log?.dayMarks)[dayKey];
+  if (!log || !mark || !Object.keys(mark.bc).length) return null;
+  const books = parseBookLogs(log.books).map((b) => ({ ...b, target: Math.round(b.target / WEEK_DAYS), min: Math.round(b.min / WEEK_DAYS), pages: mark.bc[b.id] ? (mark.add[b.id] ?? 0) : null }));
+  const sum = (f: (b: BookLog) => number) => books.reduce((s, b) => s + toPages(f(b), b.bab), 0);
+  return { pages: logPages(books), requiredPages: sum((b) => b.target), minPages: sum((b) => b.min), kefaret: 0, unit: log.unit, books };
 }
+/** Haftalık grubun hafta içi gün kartında kurallar: günlük hedefler */
+export const dayRulesFor = (group: GroupLike, member: { teamId: string | null }) => rulesFor({ ...group, periodType: "DAILY" }, member);
 
 /**
  * Haftalık grupta kişinin 7 günlük çubuğu (g yeşil = günlük hedef, o turuncu = günlük alt sınır, r kırmızı, . boş).

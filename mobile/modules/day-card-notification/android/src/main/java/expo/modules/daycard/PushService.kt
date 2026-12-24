@@ -45,16 +45,27 @@ object PushHandlers {
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("token", token).apply()
   }
 
-  /** Gün kartı ekrandaysa (o gün için) çubuk ve sayıları günceller; sessizce */
-  fun card(context: Context, d: Map<String, String>) {
-    val p = DayCardRenderer.load(context, d["groupId"] ?: return) ?: return
-    if (p.optString("dayKey") != d["dayKey"]) return
+  /**
+   * O günün kartını değiştirir: ekrandaysa yeniden çizer; henüz açılmadıysa (gün başı alarmı gecikti) planlı kartı
+   * günceller, açılınca doğru görünür.
+   */
+  private fun edit(context: Context, id: String, dayKey: String, change: (JSONObject) -> Unit) {
+    val p = DayCardRenderer.load(context, id)
+    if (p != null && p.optString("dayKey") == dayKey) {
+      change(p)
+      DayCardRenderer.render(context, p, silent = true)
+    } else DayCardScheduler.edit(context, id, dayKey, change)
+  }
+
+  private fun bars(d: Map<String, String>) = d["bars"]?.let { runCatching { JSONArray(it) }.getOrNull() }
+
+  /** Çubuk ve sayılar; sessizce */
+  fun card(context: Context, d: Map<String, String>) = edit(context, d["groupId"] ?: "", d["dayKey"] ?: "") { p ->
     d["seg"]?.let { runCatching { JSONObject(it) }.getOrNull() }?.let { p.put("seg", it) }
     d["done"]?.toIntOrNull()?.let { p.put("done", it) }
     d["total"]?.toIntOrNull()?.let { p.put("total", it) }
     d["kefCount"]?.toIntOrNull()?.let { p.put("kefCount", it) }
-    d["bars"]?.let { runCatching { JSONArray(it) }.getOrNull() }?.let { WeekCard.of(p)?.put("bars", it) }
-    DayCardRenderer.render(context, p, silent = true)
+    WeekCard.merge(p, bars(d), null)
   }
 
   /** Hesap dönemi değişti: eski plan silinir; haftalıkta yeni kart çizilir, günlükte uygulama açılınca kurulur */
@@ -86,18 +97,15 @@ object PushHandlers {
       runCatching { NotificationsService.dismiss(context, ids.toTypedArray()) }
     }
     // Karttaki seçili butonlar: eser başına bildirilen sayfa
-    val p = DayCardRenderer.load(context, groupId) ?: return
-    if (p.optString("dayKey") != dayKey) return
     val pages = HashMap<String, Int>()
     runCatching { JSONArray(d["books"] ?: "[]") }.getOrNull()?.let { arr ->
       for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { b -> if (!b.isNull("pages")) pages[b.optString("id")] = b.optInt("pages") }
     }
-    val week = d["week"]?.let { runCatching { JSONObject(it) }.getOrNull() }
-    if (week != null && WeekCard.of(p) != null) {
-      p.put("week", week)
-      DayCardRenderer.render(context, p, silent = true)
-      return
-    }
+    edit(context, groupId, dayKey) { p -> mark(p, pages, d) }
+  }
+
+  private fun mark(p: JSONObject, pages: Map<String, Int>, d: Map<String, String>) {
+    WeekCard.merge(p, bars(d), d["today"])
     val books = p.optJSONArray("books") ?: return
     for (i in 0 until books.length()) {
       val b = books.optJSONObject(i) ?: continue
@@ -107,6 +115,5 @@ object PushHandlers {
       if (v != null) b.put("pages", v) else b.put("pages", JSONObject.NULL)
     }
     p.put("kefaretOn", d["kefaretOn"] == "1")
-    DayCardRenderer.render(context, p, silent = true)
   }
 }

@@ -1,6 +1,5 @@
 package expo.modules.daycard
 
-import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -19,8 +18,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Haftalık grubun sabit kartı ve widget parçaları. Veri sunucuda hazırlanır (src/lib/sticky.ts); "bugün" ve
- * hesap gününe kalan gün telefonda gün sınırlarından (ends) bulunur: gece yarısı uygulama açılmadan da doğru kalır.
+ * Haftalık grubun son gün (hesap günü) kartı: sabit bildirim ve widget parçaları. Hafta içi günlerde kart sıradan
+ * gün kartıdır. "week" yalnızca haftaya özgü olanı taşır: hafta aralığı, gün adları, kişilerin 7 günlük çubuğu ve
+ * bugünkü seçim; hedefler, okunanlar ve cezalar kartın kendisindedir.
  */
 object WeekCard {
   private const val READ = 0xFF10B981.toInt()
@@ -29,28 +29,32 @@ object WeekCard {
   private const val TRACK = 0x40808080
   private val DAYS = intArrayOf(R.id.wd_0, R.id.wd_1, R.id.wd_2, R.id.wd_3, R.id.wd_4, R.id.wd_5, R.id.wd_6)
 
-  fun of(p: JSONObject): JSONObject? = p.optJSONObject("week")
-
-  private fun ends(w: JSONObject): LongArray = w.optJSONArray("ends")?.let { a -> LongArray(a.length()) { a.optLong(it) } } ?: LongArray(0)
-
-  /** Bugünün haftadaki sırası (0 ilk gün, 6 hesap günü) */
-  fun today(w: JSONObject, now: Long = System.currentTimeMillis()): Int = ends(w).count { it <= now }.coerceIn(0, 6)
+  /** "ends" taşıyan kartlar 3.3.0'dan kalmadır (her gün gösterilen eski haftalık kart): çizilmez */
+  fun of(p: JSONObject): JSONObject? = p.optJSONObject("week")?.takeIf { !it.has("ends") }
 
   private fun unit(p: JSONObject) = p.optString("unit", "PAGES")
 
-  fun daysText(w: JSONObject): String {
-    val left = 6 - today(w)
-    return if (left == 0) "hesap bugün" else "${w.optString("dayName")} hesabına $left gün"
-  }
+  private fun books(p: JSONObject): List<JSONObject> = p.optJSONArray("books").let { a -> (0 until (a?.length() ?: 0)).mapNotNull { a!!.optJSONObject(it) }.filter { it.optString("id") != "*" } }
 
-  /** "Günlük 30 sf · bu hafta 60/210 sf · Cuma hesabına 1 gün" */
-  private fun summary(p: JSONObject, w: JSONObject): String {
-    val u = unit(p)
-    return "Günlük ${DayCardRenderer.amount(w.optInt("daily"), u)} · bu hafta ${progress(w.optInt("pages"), w.optInt("target"), u)} · ${daysText(w)}"
+  /** Tüm eserlerin haftalık toplamı (tek eserde kendisi) */
+  private fun total(p: JSONObject): JSONObject = books(p).let { if (it.size == 1) it[0] else DayCardRenderer.combined(JSONArray(it)) }
+
+  private fun totalUnit(p: JSONObject) = books(p).let { if (it.size == 1 && it[0].optBoolean("bab")) "BAB" else unit(p) }
+
+  /** Haftada okunan toplam (bab sayfaya çevrilir) */
+  private fun pages(p: JSONObject): Int = books(p).let { l -> if (l.size == 1) l[0].optInt("pages") else l.sumOf { b -> b.optInt("pages").let { n -> if (b.optBoolean("bab")) Math.round(n / 5f) else n } } }
+
+  /** "Bu hafta 120/210 sf · son bildirim 17:00" */
+  fun summary(p: JSONObject): String {
+    val last = p.optString("subtitle").substringAfter(" · ", "").trim()
+    return listOf("Bu hafta ${progress(pages(p), total(p).optInt("target"), totalUnit(p))}", last.ifEmpty { "hesap bugün" }).joinToString(" · ")
   }
 
   /** Tek bildirimin açık hâlinde kartın üstündeki etiket */
-  fun label(p: JSONObject, w: JSONObject) = "Haftalık kart · ${progress(w.optInt("pages"), w.optInt("target"), unit(p))} · ${daysText(w)}"
+  fun label(p: JSONObject) = "Haftalık kart · ${progress(pages(p), total(p).optInt("target"), totalUnit(p))} · hesap bugün"
+
+  /** Eserlerin haftalık ilerlemesi tek satırda: "Sözler 80/140 sf · Tarih 40/70 sf" */
+  fun bookLine(p: JSONObject) = books(p).joinToString(" · ") { b -> "${b.optString("title").substringBefore(" (")} ${progress(b.optInt("pages"), b.optInt("target"), if (b.optBoolean("bab")) "BAB" else unit(p))}" }
 
   private fun progress(n: Int, of: Int, unit: String) = if (unit == "MINUTES") "${DayCardRenderer.amount(n, unit)} / ${DayCardRenderer.amount(of, unit)}" else "$n/${DayCardRenderer.amount(of, unit)}"
 
@@ -85,51 +89,77 @@ object WeekCard {
     return bmp
   }
 
-  /** Eserin haftalık ilerlemesi: hesap gününden önce kırmızı yok */
-  private fun progressBitmap(pages: Int, target: Int, min: Int, last: Boolean): Bitmap {
+  /** Eserin haftalık ilerlemesi: yeşil hedef, turuncu alt sınır, kırmızı alt sınırın altı */
+  private fun progressBitmap(pages: Int, target: Int, min: Int): Bitmap {
     val bmp = Bitmap.createBitmap(200, 12, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
     val paint = Paint()
     paint.color = TRACK
     c.drawRect(0f, 0f, 200f, 12f, paint)
-    paint.color = if (pages >= target) READ else if (pages >= min) MIN else if (last) NONE else 0xFF8A8580.toInt()
+    paint.color = if (pages >= target) READ else if (pages >= min) MIN else NONE
     if (target > 0) c.drawRect(0f, 0f, 200f * minOf(1f, pages / target.toFloat()), 12f, paint)
     return bmp
   }
 
-  /** Çubuk ve (varsa) gün adları: bugün kalın ve vurgulu */
+  /** Çubuk ve (varsa) gün adları: son gün (bugün) kalın ve vurgulu */
   fun fillBar(context: Context, v: RemoteViews, w: JSONObject, days: Boolean) {
     v.setImageViewBitmap(R.id.week_bar, barBitmap(w))
     v.setViewVisibility(R.id.week_bar, View.VISIBLE)
     if (!days) return
     v.setViewVisibility(R.id.week_days, View.VISIBLE)
-    val today = today(w)
     val labels = w.optJSONArray("labels") ?: return
     for ((i, id) in DAYS.withIndex()) {
       val t = labels.optString(i)
-      if (i == today) {
+      if (i == 6) {
         v.setTextViewText(id, SpannableString(t).apply { setSpan(StyleSpan(Typeface.BOLD), 0, t.length, 0) })
         v.setTextColor(id, ContextCompat.getColor(context, R.color.okuma_primary))
       } else v.setTextViewText(id, t)
     }
   }
 
-  class Button(val key: String, val choice: String, val amount: String?, val on: Boolean)
+  class Button(val key: String, val choice: String, val amount: String?, val fine: Int, val on: Boolean)
 
-  /** Uygulamadaki butonlar: (Kefaret) Okudum, Alt sınır, Sil; hesap günü hedefe / alt sınıra kalan yazar */
+  /** Uygulamadaki haftalık kartın butonları: (Kefaret) Okudum, Alt sınır, Okumadım; seçili olan bugünkü seçimdir */
   fun buttons(p: JSONObject, w: JSONObject): List<Button> {
-    val u = unit(p)
-    val idx = today(w)
-    val last = idx == 6
-    val f = { n: Int, sign: String -> if (n > 0) sign + DayCardRenderer.amount(n, u, short = true) else null }
-    val kef = w.optBoolean("kefOn")
-    val sel = if (kef || w.isNull("today") || w.optInt("todayIdx", -1) != idx) null else w.optString("today")
+    val t = total(p)
+    val u = totalUnit(p)
+    val kef = p.optBoolean("kefaretOn")
+    val sel = if (kef || w.isNull("today")) null else w.optString("today")
+    val f = { n: Int -> DayCardRenderer.amount(n, u, short = true) }
     return listOfNotNull(
-      if (w.has("kef") && !w.isNull("kef")) Button("kefaret", "kefaret", f(w.optInt("kef"), ""), kef) else null,
-      Button("read", "all", f(if (last) w.optInt("restAll") else w.optInt("daily"), "+"), sel == "all"),
-      Button("min", "min", f(if (last) w.optInt("restMin") else w.optInt("dailyMin"), "+"), sel == "min"),
-      Button("none", "erase", f(w.optInt("erase"), "-"), false),
+      if (p.optBoolean("plan")) Button("kefaret", "kefaret", f(if (t.has("kefPages")) t.optInt("kefPages") else t.optInt("target")), 0, kef) else null,
+      Button("read", "all", f(t.optInt("target")), 0, sel == "all"),
+      Button("min", "min", f(t.optInt("min")), p.optInt("fineMin"), sel == "min"),
+      Button("none", "none", null, p.optInt("fineNone"), sel == "none"),
     )
+  }
+
+  /**
+   * Basılan buton sunucu yanıtı beklenmeden karta işlenir (kural sunucudakiyle aynı): Okudum / Alt sınır eksik
+   * kalanı tamamlar, Okumadım okunanlara dokunmaz, aynı seçime tekrar basmak bugünkü seçimi kaldırır.
+   */
+  fun press(p: JSONObject, w: JSONObject, choice: String) {
+    if (choice == "kefaret") {
+      val on = !p.optBoolean("kefaretOn")
+      p.put("kefaretOn", on)
+      if (on) for (b in books(p)) b.put("pages", if (b.has("kefPages")) b.optInt("kefPages") else b.optInt("target"))
+      return
+    }
+    val undo = !p.optBoolean("kefaretOn") && !w.isNull("today") && w.optString("today") == choice
+    p.put("kefaretOn", false)
+    w.put("today", if (undo) JSONObject.NULL else choice)
+    if (!undo && choice != "none") for (b in books(p)) b.put("pages", maxOf(b.optInt("pages"), b.optInt(if (choice == "all") "target" else "min")))
+    val bars = w.optJSONArray("bars") ?: return
+    val me = w.optInt("me", -1)
+    val mine = if (me >= 0) bars.optString(me) else ""
+    if (mine.length == 7) bars.put(me, if (!undo && choice == "all") "ggggggg" else mine.dropLast(1) + (if (undo) '.' else if (choice == "min") 'o' else 'r'))
+  }
+
+  /** Sunucudan gelen güncel çubuk ve bugünkü seçim ("" = seçim yok) */
+  fun merge(p: JSONObject, bars: JSONArray?, today: String?) {
+    val w = of(p) ?: return
+    if (bars != null) w.put("bars", bars)
+    if (today != null) w.put("today", today.ifEmpty { null } ?: JSONObject.NULL)
   }
 
   fun click(context: Context, id: String, choice: String): PendingIntent {
@@ -137,7 +167,6 @@ object WeekCard {
       action = DayCardReceiver.ACTION
       putExtra("id", id)
       putExtra("choice", choice)
-      putExtra("week", true)
       data = Uri.parse("okumatakip://weekcard/$id/$choice")
     }
     return PendingIntent.getBroadcast(context, ("week$id$choice").hashCode(), i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -157,25 +186,22 @@ object WeekCard {
 
   fun big(context: Context, p: JSONObject, w: JSONObject): RemoteViews {
     val v = RemoteViews(context.packageName, R.layout.okuma_week_card_big)
-    v.setTextViewText(R.id.title, "${p.optString("title")} · ${w.optString("range")}")
+    v.setTextViewText(R.id.title, "${p.optString("title")} · Haftalık · ${w.optString("range")}")
     v.setTextViewText(R.id.count, count(p))
     fillBar(context, v, w, days = true)
-    v.setTextViewText(R.id.subtitle, summary(p, w))
+    v.setTextViewText(R.id.subtitle, summary(p))
     val line = p.optString("kefaretLine").takeIf { it.isNotEmpty() && it != "null" }
     v.setViewVisibility(R.id.kefaret_line, if (line != null) View.VISIBLE else View.GONE)
     if (line != null) v.setTextViewText(R.id.kefaret_line, line)
     v.removeAllViews(R.id.week_books)
-    val books = w.optJSONArray("books") ?: JSONArray()
-    val last = today(w) == 6
     // Açık bildirimin yüksekliği sınırlı: en çok 4 eser, kalanlar toplamda
-    for (i in 0 until minOf(4, books.length())) {
-      val b = books.optJSONObject(i) ?: continue
+    for (b in books(p).take(4)) {
       val u = if (b.optBoolean("bab")) "BAB" else unit(p)
       val row = RemoteViews(context.packageName, R.layout.okuma_week_book)
-      row.setTextViewText(R.id.wb_title, b.optString("t"))
-      row.setTextViewText(R.id.wb_daily, "günlük ${DayCardRenderer.amount(b.optInt("d"), u)}")
-      row.setImageViewBitmap(R.id.wb_bar, progressBitmap(b.optInt("p"), b.optInt("g"), b.optInt("m"), last))
-      row.setTextViewText(R.id.wb_amount, progress(b.optInt("p"), b.optInt("g"), u))
+      row.setTextViewText(R.id.wb_title, b.optString("title"))
+      row.setTextViewText(R.id.wb_daily, "alt ${DayCardRenderer.amount(b.optInt("min"), u)}")
+      row.setImageViewBitmap(R.id.wb_bar, progressBitmap(b.optInt("pages"), b.optInt("target"), b.optInt("min")))
+      row.setTextViewText(R.id.wb_amount, progress(b.optInt("pages"), b.optInt("target"), u))
       v.addView(R.id.week_books, row)
     }
     v.removeAllViews(R.id.books)
@@ -188,13 +214,12 @@ object WeekCard {
     return "${s.getValue("kef") + s.getValue("read") + s.getValue("min")}/${s.values.sum()}"
   }
 
-  private class Ids(val cell: Int, val button: Int, val icon: Int, val label: Int, val notch: Int, val chip: Int, val chipOn: Int, val iconOff: Int, val iconOn: Int, val color: Int)
+  private class Ids(val cell: Int, val button: Int, val icon: Int, val label: Int, val notch: Int, val fine: Int, val chip: Int, val chipOn: Int, val iconOff: Int, val iconOn: Int, val color: Int)
   private val IDS = mapOf(
-    "kefaret" to Ids(R.id.c_kefaret, R.id.b_kefaret, R.id.i_kefaret, R.id.l_kefaret, R.id.n_kefaret, R.drawable.okuma_chip_kefaret, R.drawable.okuma_chip_kefaret_on, R.drawable.okuma_ic_kefaret, R.drawable.okuma_ic_kefaret_on, R.color.okuma_kefaret),
-    "read" to Ids(R.id.c_read, R.id.b_read, R.id.i_read, R.id.l_read, R.id.n_read, R.drawable.okuma_chip_read, R.drawable.okuma_chip_read_on, R.drawable.okuma_ic_read, R.drawable.okuma_ic_read_on, R.color.okuma_read),
-    "min" to Ids(R.id.c_min, R.id.b_min, R.id.i_min, R.id.l_min, R.id.n_min, R.drawable.okuma_chip_min, R.drawable.okuma_chip_min_on, R.drawable.okuma_ic_min, R.drawable.okuma_ic_min_on, R.color.okuma_min),
-    // Sil: Okumadım'ın yerinde, miktarı alt çentikte
-    "none" to Ids(R.id.c_none, R.id.b_none, R.id.i_none, R.id.l_none, R.id.f_none, R.drawable.okuma_chip_none, R.drawable.okuma_chip_none_on, R.drawable.okuma_ic_erase, R.drawable.okuma_ic_erase_on, R.color.okuma_none),
+    "kefaret" to Ids(R.id.c_kefaret, R.id.b_kefaret, R.id.i_kefaret, R.id.l_kefaret, R.id.n_kefaret, 0, R.drawable.okuma_chip_kefaret, R.drawable.okuma_chip_kefaret_on, R.drawable.okuma_ic_kefaret, R.drawable.okuma_ic_kefaret_on, R.color.okuma_kefaret),
+    "read" to Ids(R.id.c_read, R.id.b_read, R.id.i_read, R.id.l_read, R.id.n_read, 0, R.drawable.okuma_chip_read, R.drawable.okuma_chip_read_on, R.drawable.okuma_ic_read, R.drawable.okuma_ic_read_on, R.color.okuma_read),
+    "min" to Ids(R.id.c_min, R.id.b_min, R.id.i_min, R.id.l_min, R.id.n_min, R.id.f_min, R.drawable.okuma_chip_min, R.drawable.okuma_chip_min_on, R.drawable.okuma_ic_min, R.drawable.okuma_ic_min_on, R.color.okuma_min),
+    "none" to Ids(R.id.c_none, R.id.b_none, R.id.i_none, R.id.l_none, 0, R.id.f_none, R.drawable.okuma_chip_none, R.drawable.okuma_chip_none_on, R.drawable.okuma_ic_none, R.drawable.okuma_ic_none_on, R.color.okuma_none),
   )
 
   private fun buttonRow(context: Context, p: JSONObject, w: JSONObject, wide: Boolean): RemoteViews {
@@ -214,31 +239,18 @@ object WeekCard {
         row.setImageViewResource(ids.icon, icon)
         row.setViewVisibility(ids.icon, if (list.size > 3) View.GONE else View.VISIBLE)
         row.setTextColor(ids.label, if (b.on) Color.WHITE else ContextCompat.getColor(context, ids.color))
-        if (key == "none") row.setTextViewText(ids.label, "Sil")
       } else row.setImageViewResource(ids.button, icon)
-      if (key == "none") row.setContentDescription(ids.button, "Son okumayı sil")
-      row.setViewVisibility(ids.notch, if (b.amount != null) View.VISIBLE else View.GONE)
-      if (b.amount != null) row.setTextViewText(ids.notch, b.amount)
+      // Uygulamadaki gibi: sağ üst çentikte miktar, sağ altta ceza
+      if (ids.notch != 0) {
+        row.setViewVisibility(ids.notch, if (b.amount != null) View.VISIBLE else View.GONE)
+        if (b.amount != null) row.setTextViewText(ids.notch, b.amount)
+      }
+      if (ids.fine != 0) {
+        row.setViewVisibility(ids.fine, if (b.fine > 0) View.VISIBLE else View.GONE)
+        if (b.fine > 0) row.setTextViewText(ids.fine, "-${b.fine} TL")
+      }
       row.setOnClickPendingIntent(ids.button, click(context, p.getString("id"), b.choice))
     }
-    if (list.any { it.key == "min" }) row.setViewVisibility(R.id.f_min, View.GONE)
     return row
-  }
-
-  /** Okuma günü değişince (gece yarısı) kart ve widget yeniden çizilir: vurgulu gün, kalan gün, seçili buton */
-  fun arm(context: Context) {
-    val now = System.currentTimeMillis()
-    val next = DayCardRenderer.ids(context).mapNotNull { DayCardRenderer.load(context, it) }.mapNotNull { of(it) }.flatMap { ends(it).toList() }.filter { it > now }.minOrNull()
-    val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-    val pi = PendingIntent.getBroadcast(context, "week-turn".hashCode(), Intent(context, StickyReceiver::class.java).setAction(StickyGroup.ACTION_TURN), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-    am.cancel(pi)
-    if (next != null) runCatching { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next + 1000, pi) }
-  }
-
-  fun turn(context: Context) {
-    for (id in DayCardRenderer.ids(context)) {
-      val p = DayCardRenderer.load(context, id) ?: continue
-      if (of(p) != null) runCatching { DayCardRenderer.render(context, p, silent = true) }
-    }
   }
 }

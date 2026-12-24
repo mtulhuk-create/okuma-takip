@@ -237,8 +237,8 @@ export function GroupForm({ group, onSubmit, submitting, submitLabel }: { group?
         </View>
         {weekly ? (
           <Muted>
-            Hafta her {DAY_NAMES[weekDay]}{deadlineMinute < 360 ? " gecesi" : ""} {time(deadlineMinute)}&apos;de kapanır{deadlineMinute < 360 ? ` (${DAY_NAMES[weekDay]} günü dahil)` : ""} ve yenisi başlar. Haftalık hedef günlük hedefin 7 katıdır; okunan sayfalar hafta boyunca haftalık karta eklenir. Her gün günlük hedef,
-            hesaba kalan gün ve haftalık toplam hatırlatılır. Kefaret, seri ve rozetler hafta hafta sayılır.
+            Hafta her {DAY_NAMES[weekDay]}{deadlineMinute < 360 ? " gecesi" : ""} {time(deadlineMinute)}&apos;de kapanır{deadlineMinute < 360 ? ` (${DAY_NAMES[weekDay]} günü dahil)` : ""} ve yenisi başlar. Haftalık hedef günlük hedefin 7 katıdır; hafta içinde her gün
+            günlük hedefle sıradan gün kartı gösterilir, haftalık kart yalnızca son gün açılır. Ceza haftanın toplamına göre yazılır. Kefaret, seri ve rozetler hafta hafta sayılır.
           </Muted>
         ) : (
           <Muted>

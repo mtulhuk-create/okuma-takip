@@ -4,26 +4,8 @@ import { requireOptionalNativeModule } from "expo-modules-core";
 
 /** Kart satırı: eser ve yanındaki küçük butonlar (kefaret · okudum · alt sınır · okumadım) */
 export type DayCardBook = { id: string; title: string; target: number; min: number; pages: number | null; kefPages?: number; /** miktarlar bab (5 bab = 1 sayfa) */ bab?: boolean };
-/** Haftalık kart (sunucudan hazır gelir, src/lib/sticky.ts): "bugün" telefonda ends ile bulunur */
-export type StickyWeek = {
-  range: string;
-  dayName: string;
-  bars: string[];
-  labels: string[];
-  ends: number[];
-  pages: number;
-  target: number;
-  daily: number;
-  dailyMin: number;
-  restAll: number;
-  restMin: number;
-  erase: number;
-  today: "all" | "min" | "none" | null;
-  todayIdx: number;
-  kef?: number;
-  kefOn?: boolean;
-  books: { t: string; p: number; g: number; m: number; d: number; bab?: boolean }[];
-};
+/** Haftalık grubun son gün kartı (3.3.1+): hafta aralığı, gün adları, kişilerin 7 günlük çubuğu, kendi sırası ve bugünkü seçim */
+export type StickyWeek = { range: string; labels: string[]; bars: string[]; me: number; today: "all" | "min" | "none" | null };
 export type DayCardPayload = {
   id: string;
   dayKey: string;
@@ -50,7 +32,7 @@ export type DayCardPayload = {
   kefaretLine: string | null;
   /** Okuma hesabı: saat hesabında target/min/pages dakika */
   unit?: "PAGES" | "MINUTES";
-  /** Haftalık grup: kart haftalık çizilir (3.3.0+) */
+  /** Haftanın son günü: kart haftalık çizilir (hafta içi kartlarda yok) */
   week?: StickyWeek;
 };
 
