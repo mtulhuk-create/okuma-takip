@@ -54,6 +54,14 @@ object DayCardScheduler {
     return gone
   }
 
+  /** Henüz açılmamış planlı kartı yerinde değiştirir (alarmı aynı kalır) */
+  fun edit(context: Context, groupId: String, dayKey: String, change: (JSONObject) -> Unit) {
+    val all = items(context)
+    val p = all.firstOrNull { it.optString("id") == groupId && it.optString("dayKey") == dayKey } ?: return
+    change(p)
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, JSONArray(all).toString()).apply()
+  }
+
   /** Alarmları kurar; showOpen: açılışta (yeniden başlatma) şu an açık olan günün kartını da gösterir */
   fun arm(context: Context, showOpen: Boolean) {
     val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager

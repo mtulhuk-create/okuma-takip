@@ -4,6 +4,7 @@ import { getDb } from "./db";
 import { notifyEach, type PushMessage } from "./notify";
 import { dayRulesFor, formatAmount, rulesFor, scorePages, weekDayLog } from "./rules";
 import { formatDayLong, alignKey, formatWeekRange, isWeekCard, isWeekdayCard, minuteToTime, type Period } from "./schedule";
+import { pushWeekStart } from "./sticky";
 import { signQuickToken } from "./token";
 
 /** Bildirimdeki hızlı butonlar (uygulamayı açmadan bildirim). Tarayıcı izin verdiği kadarını gösterir. */
@@ -60,9 +61,15 @@ export async function sendDayStart(g: G, period: Period) {
   const logs = await cardLogs(g, period.dayKey);
   const reported = new Set(logs.filter((l) => l.done).map((l) => l.userId));
   const sent = new Set((await db.notificationLog.findMany({ where: { groupId: g.id, key: period.dayKey, kind: "DAY" }, select: { userId: true } })).map((a) => a.userId));
-  const targets = members.filter((m) => !reported.has(m.userId) && !sent.has(m.userId));
+  const week = isWeekCard(period.dayKey, g);
+  const fresh = members.filter((m) => !sent.has(m.userId));
+  // Haftanın son günü: telefondaki sabit kart ve widget haftalık karta geçer, hafta içinde okunanlar gönderilir
+  if (week && fresh.length) await pushWeekStart(g, period.dayKey, fresh.map((m) => m.userId)).catch((e) => console.error("haftalık sabit kart", e));
+  const targets = fresh.filter((m) => !reported.has(m.userId));
+  const logged = week ? fresh : targets;
+  if (!logged.length) return 0;
+  await db.notificationLog.createMany({ data: logged.map((m) => ({ groupId: g.id, userId: m.userId, key: period.dayKey, kind: "DAY" })), skipDuplicates: true });
   if (!targets.length) return 0;
-  await db.notificationLog.createMany({ data: targets.map((m) => ({ groupId: g.id, userId: m.userId, key: period.dayKey, kind: "DAY" })), skipDuplicates: true });
   const done = logs.filter((l) => l.read).length;
   const items = await Promise.all(targets.map(async (m) => ({ userId: m.userId, msg: await dayCardPush(g, m, period, { done, total: members.length }) })));
   await notifyEach(items, { push: true });

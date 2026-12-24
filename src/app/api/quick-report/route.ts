@@ -38,7 +38,7 @@ export async function POST(req: Request) {
     await publish(t.groupId, { type: "refresh", reason: "day" });
     // Kart güncellensin: eser bazında okunan sayfa, kefaret ve grubun günlük durumu (üstteki çubuk)
     const day = await dayCounts(t.groupId, res.period.dayKey, t.userId).catch(() => null);
-    return Response.json({ ok: true, pages: log?.pages ?? 0, required: rules.targetPages, unit: rules.readUnit, books: [...((log?.books as unknown as { id: string; pages: number | null }[] | null) ?? []), ...(allRow && log ? [{ id: ALL_BOOKS_ID, pages: log.pages }] : [])], kefaret: log?.kefaret ?? 0, ...(day ? { day } : {}) });
+    return Response.json({ ok: true, pages: log?.pages ?? 0, required: rules.targetPages, unit: rules.readUnit, books: [...((log?.books as unknown as { id: string; pages: number | null }[] | null) ?? []), ...(allRow && log ? [{ id: ALL_BOOKS_ID, pages: log.pages }] : [])], kefaret: log?.kefaret ?? 0, ...day });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 400 });
   }
@@ -54,5 +54,7 @@ async function dayCounts(groupId: string, dayKey: string, userId: string) {
   const { members, ...g } = group;
   const card = (await getDayCards(g, members, [dayKey], userId))[dayKey];
   const kef = card.read.filter((p) => p.kefaret).length;
-  return { kef, read: card.read.length - kef, min: card.min.length, none: card.none.length, pending: card.pending.length };
+  const seg = { kef, read: card.read.length - kef, min: card.min.length, none: card.none.length, pending: card.pending.length };
+  // Haftanın son günü: sabit karttaki 7 günlük çubuk ve bugünkü seçim
+  return { day: seg, ...(card.weekly ? { bars: card.weekBar ?? [], today: card.weekly.today ?? null } : {}) };
 }

@@ -69,6 +69,7 @@ function notifyMark(group: Group & { teams: Team[] }, userId: string, dayKey: st
     const others = members.filter((m) => m.userId !== userId).map((m) => m.userId);
     const name = shownName(user, group.nameDisplay);
     const jobs: Promise<unknown>[] = [];
+    let today: string | null = null;
     // Üyelere bildirim ayrı: kısa bir bekleme sonrası yalnızca son ve nihai durum gider (notifyMembersLater)
     if (log && others.length) jobs.push(notifyMembersLater(group, userId, dayKey, log, name, others));
     if (fcmEnabled()) {
@@ -78,8 +79,9 @@ function notifyMark(group: Group & { teams: Team[] }, userId: string, dayKey: st
       if (card) {
         const kef = card.read.filter((p) => p.kefaret).length;
         const seg = { kef, read: card.read.length - kef, min: card.min.length, none: card.none.length, pending: card.pending.length };
+        if (card.weekly) today = card.weekly.today ?? "";
         jobs.push(
-          pushData(members.map((m) => m.userId), { type: "card", groupId: group.id, dayKey, seg: JSON.stringify(seg), done: String(card.read.length + card.min.length), total: String(seg.kef + seg.read + seg.min + seg.none + seg.pending), kefCount: String(kef) }),
+          pushData(members.map((m) => m.userId), { type: "card", groupId: group.id, dayKey, ...(card.weekly ? { bars: JSON.stringify(card.weekBar ?? []) } : {}), seg: JSON.stringify(seg), done: String(card.read.length + card.min.length), total: String(seg.kef + seg.read + seg.min + seg.none + seg.pending), kefCount: String(kef) }),
         );
       }
       // İşaretleyenin kendi cihazları: hatırlatmalar iptal, kartındaki seçili butonlar güncel
@@ -88,7 +90,7 @@ function notifyMark(group: Group & { teams: Team[] }, userId: string, dayKey: st
       const books = cardBooks(view);
       // Haftalık kartta hatırlatmalar yalnızca hafta tamamlanınca iptal edilir
       const done = !!log && !!view && (!isWeekly(group) || isWeekdayCard(dayKey, group) || log.kefaret > 0 || scorePages(log) >= log.requiredPages);
-      jobs.push(pushData([userId], { type: "reported", groupId: group.id, dayKey, reported: done ? "1" : "0", books: JSON.stringify(books), kefaretOn: log && log.kefaret > 0 ? "1" : "0" }));
+      jobs.push(pushData([userId], { type: "reported", groupId: group.id, dayKey, reported: done ? "1" : "0", books: JSON.stringify(books), kefaretOn: log && log.kefaret > 0 ? "1" : "0", ...(today != null ? { today } : {}) }));
     }
     await Promise.allSettled(jobs);
   };

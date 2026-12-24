@@ -5,6 +5,7 @@ import { EZAN_PREFIX } from "./ezan";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
+import { formatWeekRange } from "./format";
 import { API_URL } from "./config";
 import { enqueue } from "./offline";
 import { LITE } from "./variant";
@@ -19,6 +20,8 @@ const LAST_CALL_MINUTES = 10;
 export const PLAN_DAYS = LITE ? 4 : 7;
 export const SCHEDULE_PATH = `/api/me/schedule?days=${PLAN_DAYS}`;
 
+/** Haftanın son gününün kartı açılırken: hafta içinde okunanlar, kişilerin çubukları, ceza ve kefaret */
+type WeekStart = { bars: string[]; me: number; pages: Record<string, number | null>; fine: { min: number; none: number }; plan: NonNullable<DayCard["me"]>["plan"] };
 type Schedule = {
   groups: {
     groupId: string;
@@ -30,7 +33,7 @@ type Schedule = {
     books?: string[];
     reminderHours: number;
     eligibleFrom: string;
-    periods: { dayKey: string; start: string; deadline: string; reported: boolean; token: string; week?: boolean; target?: number; min?: number }[];
+    periods: { dayKey: string; start: string; deadline: string; reported: boolean; token: string; week?: boolean; target?: number; min?: number; card?: WeekStart }[];
     /** Haftalık grup: hafta içi sıradan gün kartları (dailyPages günlük hedef), son gün haftalık kart (period.week) */
     weekGroup?: boolean;
   }[];
@@ -97,6 +100,10 @@ export async function requestExactAlarms() {
 const MONTHS = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
 const dayText = (dayKey: string) => `${Number(dayKey.slice(8))} ${MONTHS[Number(dayKey.slice(5, 7)) - 1]}`;
 
+const DOW = ["Pz", "Pt", "Sa", "Ça", "Pe", "Cu", "Ct"];
+/** Haftanın gün adları (ilk günden hesap gününe): haftalık sabit karttaki çubuğun altı */
+const weekLabels = (lastKey: string) => Array.from({ length: 7 }, (_, i) => DOW[new Date(Date.parse(`${lastKey}T00:00:00Z`) - (6 - i) * 86_400_000).getUTCDay()]);
+
 /** Gün kartının bildirime sığan hali */
 function dayCardContent(g: Schedule["groups"][number], p: Schedule["groups"][number]["periods"][number]) {
   const books = g.books && g.books.length > 1 ? ` · ${g.books.length} eser` : g.books?.[0] && g.books[0] !== "Günlük okuma" ? ` · ${g.books[0]}` : "";
@@ -127,11 +134,14 @@ export function setDayCards(groups: { group: { id: string; name: string }; card:
   if (lastSchedule) showTodaySticky(lastSchedule).catch(() => {});
 }
 
-/** 3.2.0 öncesi native kart: kapalı kart yalnızca ilk eseri gösterir ve bab bilmez (3.1.9 için küçük güncellemeyle düzeltme) */
-const OLD_NATIVE = (() => {
+const NATIVE = (() => {
   const [a = 0, b = 0, c = 0] = (Application.nativeApplicationVersion ?? "0").split(".").map((x) => Number(x) || 0);
-  return a * 10000 + b * 100 + c < 30200;
+  return a * 10000 + b * 100 + c;
 })();
+/** 3.2.0 öncesi native kart: kapalı kart yalnızca ilk eseri gösterir ve bab bilmez (3.1.9 için küçük güncellemeyle düzeltme) */
+const OLD_NATIVE = NATIVE < 30200;
+/** 3.3.1'den beri son günün kartı haftalık çizilir (7 günlük çubuk); öncekilerde haftalık hedefli sıradan gün kartı */
+const WEEK_NATIVE = NATIVE >= 30301;
 
 type PayloadBook = DayCardPayload["books"][number];
 /**
@@ -182,7 +192,8 @@ function dayCardPayload(g: Schedule["groups"][number], p: Schedule["groups"][num
   const target = base ? scale(base.target) : (p.target ?? g.dailyPages);
   const min = base ? scale(base.min) : (p.min ?? g.minPages ?? 0);
   // Gelecek günde kefaret yalnızca plan bitmeyecekse sürer (haftalık grupta yalnızca haftalık kartta)
-  const plan = today ? (me?.plan ?? null) : !g.weekGroup && base?.plan && base.plan.doneDays + (base.kefaret ? 1 : 0) < base.plan.days ? base.plan : null;
+  const start = !today && p.week ? p.card : undefined;
+  const plan = today ? (me?.plan ?? null) : start ? (start.plan ?? null) : !g.weekGroup && base?.plan && base.plan.doneDays + (base.kefaret ? 1 : 0) < base.plan.days ? base.plan : null;
   const total = card ? card.read.length + card.min.length + card.none.length + card.pending.length : 0;
   // Üstteki bölümlü çubuk: kefaret, okudu, alt sınır, okumadı, bekleyen (gelecek günde herkes bekliyor)
   const kefCount = card ? card.read.filter((x) => x.kefaret).length : 0;
@@ -192,8 +203,10 @@ function dayCardPayload(g: Schedule["groups"][number], p: Schedule["groups"][num
     : { kef: 0, read: 0, min: 0, none: 0, pending: all };
   // Eser kimliği bilinmiyorsa (uygulama verisi yok) boş kimlik: butonlar tüm eserler için gönderilir
   const list = base?.books?.length
-    ? base.books.map((b) => ({ ...b, target: scale(b.target), min: scale(b.min), pages: today ? b.pages : null }))
+    ? base.books.map((b) => ({ ...b, target: scale(b.target), min: scale(b.min), pages: today ? b.pages : (start?.pages[b.id] ?? null) }))
     : [{ id: "", title: g.books?.length === 1 ? g.books[0] : "Günlük okuma", target, min, pages: null }];
+  // Eski native: hafta içinde okunan hiç yoksa "0" Okumadım'ı seçili gösterirdi
+  if (p.week && !WEEK_NATIVE && card?.weekly?.today !== "none" && list.every((b) => !b.pages)) for (const b of list) b.pages = null;
   // Okuma hesabı: saat hesabında hedef ve sayfalar dakikadır
   const unit = base?.unit ?? g.unit ?? "PAGES";
   // Kefaret okumasında her esere düşen sayfa
@@ -212,8 +225,8 @@ function dayCardPayload(g: Schedule["groups"][number], p: Schedule["groups"][num
     dayKey: p.dayKey,
     token: p.token,
     apiUrl: API_URL,
-    title: `${entry?.name ?? g.name}${p.week ? " · Haftalık" : ""}`,
-    subtitle: p.week ? `Haftalık hesap bugün · son ${hhmm(new Date(p.deadline))}` : `${dayText(p.dayKey)} · son bildirim ${hhmm(new Date(p.deadline))}`,
+    title: `${entry?.name ?? g.name}${p.week && !WEEK_NATIVE ? " · Haftalık" : ""}`,
+    subtitle: p.week ? `Haftalık hesap bugün · son bildirim ${hhmm(new Date(p.deadline))}` : `${dayText(p.dayKey)} · son bildirim ${hhmm(new Date(p.deadline))}`,
     deadline: new Date(p.deadline).getTime(),
     done: card ? card.read.length + card.min.length : 0,
     total,
@@ -234,8 +247,11 @@ function dayCardPayload(g: Schedule["groups"][number], p: Schedule["groups"][num
     kefaretOn: !!me?.kefaret,
     unit,
     // Haftalık grubun hafta içi kartında ceza yoktur; gelecek günün cezası yalnızca aynı tür karttan bilinir
-    fineMin: k === 1 ? (base?.fine?.min ?? 0) : 0,
-    fineNone: k === 1 ? (base?.fine?.none ?? 0) : 0,
+    fineMin: start?.fine.min ?? (k === 1 ? (base?.fine?.min ?? 0) : 0),
+    fineNone: start?.fine.none ?? (k === 1 ? (base?.fine?.none ?? 0) : 0),
+    ...(p.week && WEEK_NATIVE
+      ? { week: { range: formatWeekRange(p.dayKey), labels: weekLabels(p.dayKey), bars: card?.weekBar ?? start?.bars ?? [], me: card?.weekBarMe ?? start?.me ?? -1, today: card?.weekly?.today ?? null } }
+      : {}),
     kefaretLine: plan ? `Kefaret ${plan.doneDays}${today && me?.kefaret ? "+1" : !today && base?.kefaret ? "+1" : ""}/${plan.days} gün · ${plan.earned}/${plan.discountTotal} TL silindi` : null,
   };
 }

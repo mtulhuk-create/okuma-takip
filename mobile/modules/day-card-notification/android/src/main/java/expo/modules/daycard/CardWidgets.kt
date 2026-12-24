@@ -96,7 +96,6 @@ object CardWidgets {
         if (status != null) v.setTextViewText(R.id.dw_status, status)
         open(context, "okumatakip://group/$id", 7101)?.let { v.setOnClickPendingIntent(R.id.wg_root, it) }
         armDay(context, deadline)
-        WeekCard.arm(context)
       }
       AppWidgetManager.getInstance(context).updateAppWidget(ids, v)
     }
@@ -122,6 +121,10 @@ object CardWidgets {
     val id = p.getString("id")
     WeekCard.of(p)?.let { return fillWeek(context, v, p, it) }
     tint(context, v, listOf(R.id.dw_title, R.id.count), listOf(R.id.dw_deadline, R.id.dw_books))
+    // Haftalık karttan kalan 7 günlük çubuk gizlenir (widget aynı görünüm üzerinde tazelenir)
+    v.setViewVisibility(R.id.week_bar, View.GONE)
+    v.setViewVisibility(R.id.week_days, View.GONE)
+    v.setViewVisibility(R.id.bar_box, View.VISIBLE)
     // Alt başlık: "12 Aralık Cumartesi · son bildirim 02:00"
     val sub = p.optString("subtitle")
     val day = sub.substringBefore(" · ").trim()
@@ -207,7 +210,9 @@ object CardWidgets {
       val second = amount ?: if (fine > 0) "-$fine TL" else "0"
       v.setTextViewText(b.amount, second)
       if (b.fine != 0) {
-        val show = b.key == "min" && fine > 0
+        // Yer varken ceza miktarın yanında; kefaretle dört buton olunca alt satırda
+        val show = b.key == "min" && fine > 0 && plan
+        if (b.key == "min" && fine > 0 && !plan) v.setTextViewText(b.amount, "$second · -$fine TL")
         v.setViewVisibility(b.fine, if (show) View.VISIBLE else View.GONE)
         if (show) {
           v.setTextViewText(b.fine, "-$fine TL")
@@ -225,8 +230,8 @@ object CardWidgets {
   }
 
   /**
-   * Haftalık kartın widget hâli: hafta aralığı, 7 günlük çubuk ve gün adları, eserlerin haftalık ilerlemesi ve
-   * uygulamadaki butonlar (Okudum / Alt sınır / Sil). İsimler yazılmaz: hafta bitmeden hepsi "bekleniyor"dur.
+   * Haftalık kartın (haftanın son günü) widget hâli: hafta aralığı, 7 günlük çubuk ve gün adları, eserlerin haftalık
+   * ilerlemesi ve uygulamadaki butonlar. İsimler yer kalmadığından yazılmaz; çubukta herkesin günleri görünür.
    */
   private fun fillWeek(context: Context, v: RemoteViews, p: JSONObject, w: JSONObject) {
     val id = p.getString("id")
@@ -234,18 +239,14 @@ object CardWidgets {
     v.setTextViewText(R.id.dw_kicker, "HAFTALIK KART · ${w.optString("range").uppercase(java.util.Locale("tr"))}")
     v.setTextViewText(R.id.dw_title, p.optString("title"))
     v.setViewVisibility(R.id.dw_deadline, View.VISIBLE)
-    v.setTextViewText(R.id.dw_deadline, WeekCard.daysText(w).replaceFirstChar { it.uppercase() })
+    v.setTextViewText(R.id.dw_deadline, p.optString("subtitle").substringAfter(" · ", "").trim().ifEmpty { "hesap bugün" }.replaceFirstChar { it.uppercase() })
     v.setViewVisibility(R.id.bar_box, View.GONE)
     WeekCard.fillBar(context, v, w, days = true)
     val s = DayCardRenderer.segments(p)
     v.setTextViewText(R.id.count, "${s.getValue("kef") + s.getValue("read") + s.getValue("min")}/${s.values.sum()}")
     v.setViewVisibility(R.id.dw_names, View.GONE)
-    val unit = p.optString("unit", "PAGES")
-    val books = w.optJSONArray("books") ?: JSONArray()
     v.setViewVisibility(R.id.dw_books, View.VISIBLE)
-    v.setTextViewText(R.id.dw_books, (0 until books.length()).map { books.getJSONObject(it) }.joinToString(" · ") { b ->
-      "${b.optString("t").substringBefore(" (")} ${b.optInt("p")}/${DayCardRenderer.amount(b.optInt("g"), if (b.optBoolean("bab")) "BAB" else unit, short = true)}"
-    })
+    v.setTextViewText(R.id.dw_books, WeekCard.bookLine(p))
     val list = WeekCard.buttons(p, w)
     for (b in DAY_BTNS) {
       val x = list.firstOrNull { it.key == b.key }
@@ -255,9 +256,16 @@ object CardWidgets {
       val color = if (x.on) android.graphics.Color.WHITE else ContextCompat.getColor(context, b.color)
       v.setTextColor(b.label, color)
       v.setTextColor(b.amount, color)
-      if (b.key == "none") v.setTextViewText(b.label, "Sil")
-      v.setTextViewText(b.amount, x.amount ?: "–")
-      if (b.fine != 0) v.setViewVisibility(b.fine, View.GONE)
+      v.setTextViewText(b.amount, x.amount ?: if (x.fine > 0) "-${x.fine} TL" else "0")
+      if (b.fine != 0) {
+        val show = b.key == "min" && x.fine > 0 && list.size > 3
+        if (b.key == "min" && x.fine > 0 && list.size <= 3) v.setTextViewText(b.amount, "${x.amount} · -${x.fine} TL")
+        v.setViewVisibility(b.fine, if (show) View.VISIBLE else View.GONE)
+        if (show) {
+          v.setTextViewText(b.fine, "-${x.fine} TL")
+          v.setTextColor(b.fine, color)
+        }
+      }
       v.setOnClickPendingIntent(b.box, WeekCard.click(context, id, x.choice))
     }
   }

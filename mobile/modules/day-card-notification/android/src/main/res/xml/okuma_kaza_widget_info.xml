@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Ana ekran ve kilit ekranı (destekleyen sürümlerde) widget'ı; kart değişince uygulama tazeler -->
+<!-- previewLayout bilerek yok: birçok telefon arayüzü desteklemez ve amblem gösterir; görsel her yerde çıkar -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
   android:minWidth="250dp" android:minHeight="40dp" android:minResizeWidth="220dp" android:minResizeHeight="40dp"
   android:targetCellWidth="4" android:targetCellHeight="1" android:resizeMode="horizontal|vertical"
   android:updatePeriodMillis="0" android:widgetCategory="home_screen|keyguard"
-  android:initialLayout="@layout/okuma_kaza_widget" android:previewLayout="@layout/okuma_kaza_widget"
+  android:initialLayout="@layout/okuma_kaza_widget" android:previewImage="@drawable/okuma_kaza_preview"
   android:description="@string/okuma_kaza_widget_desc" />

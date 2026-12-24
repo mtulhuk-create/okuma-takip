@@ -26,7 +26,6 @@ object StickyGroup {
   const val ACTION_PAGE = "expo.modules.daycard.STICKY_PAGE"
   const val ACTION_REFRESH = "expo.modules.daycard.STICKY_REFRESH"
   const val ACTION_RESET = "expo.modules.daycard.STICKY_RESET"
-  const val ACTION_TURN = "expo.modules.daycard.WEEK_TURN"
   const val ACTION_WIDGETS = "expo.modules.daycard.WIDGETS_REFRESH"
   /** Ok ile kart değiştirildikten bu kadar sonra ilk karta (varsayılan) dönülür */
   private const val RESET_MS = 30_000L
@@ -221,7 +220,6 @@ class StickyReceiver : BroadcastReceiver() {
       StickyGroup.ACTION_PAGE -> runCatching { StickyGroup.move(context, intent.getIntExtra("delta", 1)) }
       StickyGroup.ACTION_REFRESH -> runCatching { StickyGroup.refresh(context) }
       StickyGroup.ACTION_RESET -> runCatching { StickyGroup.reset(context) }
-      StickyGroup.ACTION_TURN -> runCatching { WeekCard.turn(context) }
       StickyGroup.ACTION_WIDGETS -> runCatching { CardWidgets.updateDay(context) }
     }
   }

@@ -114,7 +114,7 @@ function memberWeekBar(r: ReturnType<typeof rulesFor>, log: { books: unknown; pa
 }
 
 /** Belirtilen günler için grubun okuma durumunu kategorilere ayırır (tek sorgu). */
-export async function getDayCards(group: Group & { teams: Team[] }, members: Member[], dayKeys: string[], meId: string) {
+export async function getDayCards(group: Group & { teams: Team[] }, members: Member[], dayKeys: string[], meId: string, now = new Date()) {
   const [logs, penalties] = dayKeys.length
     ? await Promise.all([
         getDb().readingLog.findMany({ where: { groupId: group.id, dayKey: { in: [...new Set([...dayKeys, ...dayKeys.map((k) => alignKey(k, group))])] } } }),
@@ -127,7 +127,6 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
   const byKey = new Map(logs.map((l) => [`${l.userId}:${l.dayKey}`, l]));
   const plan = dayKeys.length ? await getDb().kefaretPlan.findFirst({ where: { groupId: group.id, userId: meId, status: "ACTIVE" }, orderBy: { createdAt: "desc" } }) : null;
   const usedDays = plan ? (await getDb().readingLog.findMany({ where: { kefaretPlanId: plan.id, kefaret: { gt: 0 } }, select: { dayKey: true }, orderBy: { dayKey: "asc" } })).map((l) => l.dayKey) : [];
-  const now = new Date();
   const tiers = teamTiers(group);
   // Seri (gruba özel, ayarda açıksa): gün kartındaki isimlerin yanında
   const streaks = dayKeys.length && group.streaksEnabled ? await memberStreaks(group, members) : null;

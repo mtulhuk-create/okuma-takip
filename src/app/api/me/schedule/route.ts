@@ -1,6 +1,7 @@
 // Mobil uygulamanın (APK) cihazda yerel bildirim planlaması için kullandığı uç nokta.
 import { auth } from "@clerk/nextjs/server";
 import { getDb } from "@/lib/db";
+import { weekStart } from "@/lib/sticky";
 import { dayRulesFor, rulesFor, scorePages, weekDayLog } from "@/lib/rules";
 import { alignKey, cardPeriodFor, currentCardPeriod, isWeekCard, isWeekly, shiftDayKey } from "@/lib/schedule";
 import { signQuickToken } from "@/lib/token";
@@ -26,6 +27,9 @@ export async function GET(req: Request) {
     const logs = await db.readingLog.findMany({ where: { groupId: g.id, userId, dayKey: { in: [...new Set(keys.map((k) => alignKey(k, g)))] } } });
     const r = isWeekly(g) ? dayRulesFor(g, m) : rulesFor(g, m);
     const week = rulesFor(g, m);
+    // Haftanın son günü sabit kart uygulama açılmadan açılır: hafta içinde okunanlar ve çubuklar şimdiden verilir
+    const lastKey = keys.find((k) => isWeekCard(k, g));
+    const start = lastKey ? await weekStart(g, lastKey, userId).catch(() => null) : null;
     const periods = [];
     for (const key of keys) {
       const p = cardPeriodFor(key, g);
@@ -39,7 +43,7 @@ export async function GET(req: Request) {
         start: p.start.toISOString(),
         deadline: p.deadline.toISOString(),
         reported,
-        ...(last ? { week: true, target: week.targetPages, min: week.minPages } : {}),
+        ...(last ? { week: true, target: week.targetPages, min: week.minPages, ...(start && key === lastKey ? { card: start } : {}) } : {}),
         // Token üretilemese de (APP_SECRET eksik) bildirimler planlansın; butonlar o zaman uygulamayı açar
         token: await signQuickToken(userId, g.id, p.dayKey, p.deadline).catch(() => ""),
       });

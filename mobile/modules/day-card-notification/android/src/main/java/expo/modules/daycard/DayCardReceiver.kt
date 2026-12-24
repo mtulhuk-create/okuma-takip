@@ -14,41 +14,12 @@ import java.net.URL
 class DayCardReceiver : BroadcastReceiver() {
   companion object {
     const val ACTION = "expo.modules.daycard.ACTION"
-    private val QUEUE = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val LABEL = mapOf("kefaret" to "Kefaret okuması", "read" to "Okudum", "all" to "Okudum", "min" to "Alt sınır", "none" to "Okumadım")
-  }
-
-  /**
-   * Haftalık kart: Okudum / Alt sınır her basışta ekler, Sil son okumayı siler. Hızlı basışlar sırayla gider
-   * (biri diğerini ezmesin); kart sunucunun döndürdüğü hâliyle çizilir.
-   */
-  private fun week(context: Context, id: String, choice: String) {
-    val pending = goAsync()
-    DayCardRenderer.load(context, id)?.let { DayCardRenderer.render(context, it, "Gönderiliyor…", silent = true) }
-    QUEUE.execute {
-      try {
-        val p = DayCardRenderer.load(context, id) ?: return@execute
-        val (ok, res) = post(p.optString("apiUrl"), p.optString("token"), choice, null, null, stack = choice != "kefaret")
-        // Yanıt beklenirken anlık bildirimle gelen güncelleme ezilmesin
-        val cur = DayCardRenderer.load(context, id) ?: p
-        if (ok && res != null) {
-          res.optJSONObject("week")?.let { cur.put("week", it) }
-          res.optJSONObject("day")?.let { cur.put("seg", it) }
-        }
-        val done = when (choice) { "erase" -> "Son okuma silindi ✓"; "kefaret" -> "Kaydedildi ✓"; else -> "${LABEL[choice]} eklendi ✓" }
-        DayCardRenderer.render(context, cur, if (ok) done else res?.optString("error")?.takeIf { it.isNotEmpty() } ?: "Bildirilemedi", silent = true)
-      } catch (_: Throwable) {
-        DayCardRenderer.load(context, id)?.let { DayCardRenderer.render(context, it, "Gönderilemedi: internet yok", silent = true) }
-      } finally {
-        pending.finish()
-      }
-    }
   }
 
   override fun onReceive(context: Context, intent: Intent) {
     val id = intent.getStringExtra("id") ?: return
     val choice = intent.getStringExtra("choice") ?: return
-    if (intent.getBooleanExtra("week", false)) return week(context, id, choice)
     val bookId = intent.getStringExtra("bookId")
     val bookChoice = intent.getStringExtra("bookChoice")
     val p = DayCardRenderer.load(context, id) ?: return
@@ -56,7 +27,8 @@ class DayCardReceiver : BroadcastReceiver() {
     // Basılan buton hemen seçili görünsün; sunucu yanıtı gelince kesinleşir, hata olursa eski hâline döner
     val before = JSONObject(p.toString())
     val was = myCategory(p)
-    optimistic(p, choice, bookId, bookChoice)
+    val week = WeekCard.of(p)
+    if (week != null) WeekCard.press(p, week, choice) else optimistic(p, choice, bookId, bookChoice)
     moveMe(p, was, myCategory(p))
     DayCardRenderer.render(context, p, "Gönderiliyor…", silent = true)
     Thread {
@@ -64,8 +36,9 @@ class DayCardReceiver : BroadcastReceiver() {
         val (ok, res) = post(p.optString("apiUrl"), p.optString("token"), choice, bookId, bookChoice)
         if (ok && res != null) apply(p, res)
         val label = LABEL[bookChoice ?: choice] ?: "Bildirim"
-        val undone = ok && res?.optInt("pages", -1) == 0 && (res.optJSONArray("books")?.length() ?: 0) == 0
-        if (ok) DayCardRenderer.render(context, p, if (undone) "Geri alındı · beklemede" else "$label kaydedildi ✓", silent = true)
+        // Haftalık kartta geri alınca hafta içinde okunanlar durur: seçimin kalkmasına bakılır
+        val undone = ok && if (week != null) week.isNull("today") && !p.optBoolean("kefaretOn") else res?.optInt("pages", -1) == 0 && (res.optJSONArray("books")?.length() ?: 0) == 0
+        if (ok) DayCardRenderer.render(context, p, if (undone) if (week != null) "Geri alındı" else "Geri alındı · beklemede" else "$label kaydedildi ✓", silent = true)
         else DayCardRenderer.render(context, before, res?.optString("error")?.takeIf { it.isNotEmpty() } ?: "Bildirilemedi", silent = true)
       } catch (_: Throwable) {
         DayCardRenderer.render(context, before, "Gönderilemedi: internet yok", silent = true)
@@ -135,12 +108,23 @@ class DayCardReceiver : BroadcastReceiver() {
     p.put("kefaretOn", res.optInt("kefaret") > 0)
     // Grubun güncel durumu (üstteki çubuk)
     res.optJSONObject("day")?.let { p.put("seg", it) }
+    WeekCard.merge(p, res.optJSONArray("bars"), if (res.has("today")) (if (res.isNull("today")) "" else res.optString("today")) else null)
   }
 
   /** Kişinin çubuktaki yeri: bekliyor / kefaret / okudu / alt sınır / okumadı */
   private fun myCategory(p: JSONObject): String {
     if (p.optBoolean("kefaretOn")) return "kef"
     val books = p.optJSONArray("books") ?: return "pending"
+    WeekCard.of(p)?.let { w ->
+      // Haftalık kart: her eser kendi hedefine / alt sınırına bakar
+      val l = (0 until books.length()).map { books.getJSONObject(it) }
+      return when {
+        l.all { it.optInt("pages") >= it.optInt("target") } -> "read"
+        l.all { it.optInt("pages") >= it.optInt("min") } -> "min"
+        !w.isNull("today") && w.optString("today") == "none" -> "none"
+        else -> "pending"
+      }
+    }
     var pages = 0
     var target = 0
     var min = 0
@@ -172,7 +156,7 @@ class DayCardReceiver : BroadcastReceiver() {
     p.put("seg", JSONObject(seg as Map<*, *>))
   }
 
-  private fun post(apiUrl: String, token: String, choice: String, bookId: String?, bookChoice: String?, stack: Boolean = false): Pair<Boolean, JSONObject?> {
+  private fun post(apiUrl: String, token: String, choice: String, bookId: String?, bookChoice: String?): Pair<Boolean, JSONObject?> {
     val conn = URL("${apiUrl.trimEnd('/')}/api/quick-report").openConnection() as HttpURLConnection
     return try {
       conn.requestMethod = "POST"
@@ -182,7 +166,7 @@ class DayCardReceiver : BroadcastReceiver() {
       conn.setRequestProperty("content-type", "application/json")
       conn.setRequestProperty("x-app-variant", "full")
       // toggle: uygulamadaki gibi aynı butona tekrar basınca geri alınır
-      val body = JSONObject().put("token", token).put("choice", choice).put(if (stack) "stack" else "toggle", true).apply {
+      val body = JSONObject().put("token", token).put("choice", choice).put("toggle", true).apply {
         if (bookId != null && bookChoice != null) put("bookId", bookId).put("bookChoice", bookChoice)
       }.toString()
       conn.outputStream.use { it.write(body.toByteArray()) }

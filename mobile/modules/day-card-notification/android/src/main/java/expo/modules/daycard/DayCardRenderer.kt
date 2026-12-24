@@ -99,7 +99,6 @@ object DayCardRenderer {
     if (status != null) statuses[id] = status else statuses.remove(id)
     CardWidgets.updateDay(context)
     val week = WeekCard.of(p)
-    WeekCard.arm(context)
     if (!notifyOn(context) || StickyGroup.isCombined(context)) {
       nm.cancel(notificationId(id))
       StickyGroup.refresh(context)
@@ -133,7 +132,7 @@ object DayCardRenderer {
       .setOnlyAlertOnce(true)
       .setSilent(silent)
       // Geri sayım ve durum sistem başlığında: uygulama adı · "2/5 okudu" · kalan süre
-      .setSubText(status ?: week?.let { "Haftalık · ${WeekCard.daysText(it)}" } ?: segments(p).let { "${it.getValue("kef") + it.getValue("read") + it.getValue("min")}/${it.values.sum()} okudu" })
+      .setSubText(status ?: week?.let { "Haftalık · hesap bugün" } ?: segments(p).let { "${it.getValue("kef") + it.getValue("read") + it.getValue("min")}/${it.values.sum()} okudu" })
       .setUsesChronometer(true)
       .setChronometerCountDown(true)
       .setWhen(deadline)
@@ -170,7 +169,7 @@ object DayCardRenderer {
       val s = segments(p)
       val title = listOf(p.optString("title"), statuses[id] ?: "${s.getValue("kef") + s.getValue("read") + s.getValue("min")}/${s.values.sum()} okudu").filter { it.isNotEmpty() }.joinToString(" · ")
       val week = WeekCard.of(p)
-      if (week != null) return@mapNotNull StickyGroup.Page("day:$id", "Haftalık kart", title, 0xFF9B2C2C.toInt(), deadline, open = "okumatakip://group/$id", listLabel = statuses[id]?.let { "Haftalık kart · $it" } ?: WeekCard.label(p, week)) { WeekCard.small(context, p, week) }
+      if (week != null) return@mapNotNull StickyGroup.Page("day:$id", "Haftalık kart", title, 0xFF9B2C2C.toInt(), deadline, open = "okumatakip://group/$id", listLabel = statuses[id]?.let { "Haftalık kart · $it" } ?: WeekCard.label(p)) { WeekCard.small(context, p, week) }
       StickyGroup.Page("day:$id", "Bugünün kartı", title, 0xFF9B2C2C.toInt(), deadline, open = "okumatakip://group/$id") {
         RemoteViews(context.packageName, R.layout.okuma_day_card_small).also { fill(context, it, p, statuses[id], deadline - System.currentTimeMillis(), big = false) }
       }
@@ -191,6 +190,11 @@ object DayCardRenderer {
     val atMin = s.getValue("min")
     val none = s.getValue("none")
     v.setTextViewText(R.id.count, "${kef + read + atMin}/${s.values.sum()}")
+    // Haftalık kartla aynı düzen kullanılır: ondan kalan 7 günlük çubuk gizlenir
+    if (!big) {
+      v.setViewVisibility(R.id.week_bar, View.GONE)
+      v.setViewVisibility(R.id.bar_box, View.VISIBLE)
+    }
     // Yalnızca resmi RemoteViews API'si (desteklenmeyen çağrı bildirimi bozar)
     v.setProgressBar(R.id.bar_none, total, kef + read + atMin + none, false)
     v.setProgressBar(R.id.bar_min, total, kef + read + atMin, false)
