@@ -256,6 +256,51 @@ export function scorePages(l: { pages: number; requiredPages: number; minPages: 
 }
 
 /**
+ * Kaydın cezası (kayıt yoksa hiç okunmamış sayılır). r: rulesFor sonucu.
+ * - Eksik sayfa başına: her eserin eksiği ayrı sayılır, toplanır (bir eserin fazlası diğerini kapatmaz).
+ * - Günlük grup: günün cezası (penaltyFor).
+ * - Haftalık grup (sabit / karma): haftanın toplamı 7 güne dağıtılır; hedefi dolan gün 0, alt sınırı dolan gün alt sınır
+ *   cezası, boş gün tam ceza. Dağılımlardan en düşük cezalısı alınır: işaretlerin sırası ya da girilme şekli tutarı
+ *   değiştirmez, ceza çubuktaki renklerin gösterdiğinden fazla olmaz.
+ */
+export function logPenalty(
+  r: Pick<Rules, "penaltyMode" | "targetPages" | "minPages" | "penaltyAmount" | "minDiscount" | "pageDiscount" | "books"> & { readUnit?: ReadUnit | null; weekly?: boolean },
+  log: { pages: number; requiredPages: number; minPages: number; books?: unknown; kefaret?: number } | null | undefined,
+) {
+  const target = log?.requiredPages ?? r.targetPages;
+  const min = log?.minPages ?? r.minPages;
+  const score = log ? scorePages(log) : 0;
+  if ((log?.kefaret ?? 0) > 0 || score >= target) return 0;
+  const logged = parseBookLogs(log?.books).filter((b) => typeof b.target === "number");
+  const books = (logged.length ? logged : log || !r.books.length ? [{ target, min, pages: log?.pages ?? 0, bab: false }] : r.books.map((b) => ({ target: b.targetPages, min: b.minPages, pages: 0, bab: isBabBook(b.title, r.readUnit ?? "PAGES") }))).map((b) => ({ bab: b.bab, T: b.target, M: Math.min(b.min ?? 0, b.target), p: b.pages ?? 0 }));
+  const minutes = r.readUnit === "MINUTES";
+  if (r.penaltyMode === "PER_PAGE") {
+    const missing = books.reduce((s, b) => s + toPages(Math.max(0, b.T - b.p), b.bab), 0);
+    return r.penaltyAmount * (minutes ? Math.ceil(missing / MINUTE_STEP) : missing);
+  }
+  if (!r.weekly) return penaltyFor({ ...r, targetPages: target, minPages: min }, score);
+  const eps = 1e-6;
+  const atMin = Math.round((r.penaltyAmount * (100 - r.minDiscount)) / 100);
+  let best = Infinity;
+  for (let g = 0; g <= WEEK_DAYS; g++) {
+    for (let o = 0; g + o <= WEEK_DAYS; o++) {
+      const rest = books.map((b) => b.p - (g * b.T + o * b.M) / WEEK_DAYS);
+      if (rest.some((x) => x < -eps)) break;
+      const empty = WEEK_DAYS - g - o;
+      let pay = empty * r.penaltyAmount;
+      if (r.penaltyMode === "HYBRID" && empty) {
+        // Boş günlere düşen okuma cezadan indirilir; bir gün en çok alt sınırın bir altı kadar sayılır
+        const left = books.reduce((s, b, i) => s + toPages(Math.floor(Math.min(Math.max(0, rest[i]), (empty * b.T) / WEEK_DAYS) + eps), b.bab), 0);
+        const read = Math.max(0, Math.min(left, empty * (min / WEEK_DAYS - 1)));
+        pay = Math.max(empty * atMin, pay - (minutes ? Math.floor(read / MINUTE_STEP) : Math.floor(read)) * (r.pageDiscount ?? 1));
+      }
+      best = Math.min(best, pay + o * atMin);
+    }
+  }
+  return best;
+}
+
+/**
  * Haftalık kaydın gün işaretleri: {"YYYY-MM-DD": {c, add, bc}}. add: o gün esere eklenen miktar,
  * bc: eser başına seçim; c: tüm eserler aynıysa o seçim, değilse "mix".
  */
@@ -304,7 +349,7 @@ export const dayRulesFor = (group: GroupLike, member: { teamId: string | null })
  * 3) Hafta tamamsa hepsi yeşil; hafta bitmeden kırmızı yok, bitince boş kalan günler kırmızı.
  */
 export type WeekBarDay = { pages: number | null; none?: boolean };
-export function weekBar(o: { days: WeekBarDay[]; total: number; target: number; min: number; closed: boolean; full: boolean; atMin?: boolean }): string {
+export function weekBar(o: { days: WeekBarDay[]; total: number; target: number; min: number; closed: boolean; full: boolean }): string {
   const n = o.days.length;
   if (o.full) return "g".repeat(n);
   const T = o.target, M = Math.min(o.min, o.target);
@@ -359,7 +404,5 @@ export function weekBar(o: { days: WeekBarDay[]; total: number; target: number; 
       if (c != null) { val[d] = up(val[d], c); V += c; changed = true; }
     }
   }
-  // Haftalık alt sınıra ulaşıldıysa (her eser kendi alt sınırında) boş gün kalmaz
-  if (o.atMin) for (let i = 0; i < n; i++) if (!none[i] && val[i] === 0) val[i] = M || T;
   return val.map((v) => (v >= T - eps && T > 0 ? "g" : v > 0 ? "o" : o.closed ? "r" : ".")).join("");
 }

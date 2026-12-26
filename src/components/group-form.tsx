@@ -345,7 +345,7 @@ export function GroupForm({ group }: { group?: Group & { teams?: Team[] } }) {
         {weekly ? (
           <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
             Hafta her <b className="text-foreground">{DAY_NAMES[weekDay]}{deadline < 360 ? " gecesi" : ""} {minuteToTime(deadline)}</b>&apos;de kapanır{deadline < 360 ? ` (${DAY_NAMES[weekDay]} günü dahil)` : ""} ve yenisi başlar. Haftalık hedef günlük hedefin 7 katıdır; hafta içinde her gün
-            günlük hedefle sıradan gün kartı gösterilir, haftalık kart yalnızca son gün açılır. Ceza haftanın toplamına göre yazılır. Kefaret, seri ve rozetler hafta hafta sayılır.
+            günlük hedefle sıradan gün kartı gösterilir, haftalık kart yalnızca son gün açılır. Ceza da gün gün hesaplanır: haftanın toplamı 7 güne dağıtılır; hedefi dolan gün cezasız, alt sınırı dolan gün alt sınır cezası, boş gün tam ceza öder (eksik sayfa başına cezada her eksik sayfa sayılır). Kefaret, seri ve rozetler hafta hafta sayılır.
           </p>
         ) : (
         <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">

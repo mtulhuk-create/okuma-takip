@@ -6,7 +6,7 @@ import { authorBadge } from "./author-badge";
 import { fcmEnabled, pushData } from "./fcm";
 import { shownName } from "./names";
 import { notifyUsers } from "./notify";
-import { ALL_BOOKS_ID, BAB_PER_PAGE, dayRulesFor, weekDayLog, MINUTE_STEP, formatAmount, isBabBook, kefaretStep, logPages, parseBookLogs, penaltyFor, rulesFor, parseDayMarks, scorePages, splitKefaret, toPages, WEEK_DAYS, type BookLog, type ReadUnit } from "./rules";
+import { ALL_BOOKS_ID, BAB_PER_PAGE, dayRulesFor, weekDayLog, MINUTE_STEP, formatAmount, isBabBook, kefaretStep, logPages, parseBookLogs, logPenalty, rulesFor, parseDayMarks, scorePages, splitKefaret, toPages, WEEK_DAYS, type BookLog, type ReadUnit } from "./rules";
 import { alignKey, cardPeriodFor, isWeekdayCard, isWeekly, openCardPeriod, periodFor, readingDay } from "./schedule";
 import { applyWeekPress, type WeekPress } from "./week-press";
 
@@ -191,7 +191,7 @@ export async function submitReading(userId: string, groupId: string, input: Repo
     // Hiç işaret ve okuma kalmadıysa haftalık kayıt silinir (beklemede)
     if (!Object.keys(marks).length && books.every((b) => !b.pages)) {
       if (existing) await db.readingLog.delete({ where: { id: existing.id } });
-      if (late) await fixSettledPenalty(member.group, member, logKey, 0, 0, rules);
+      if (late) await fixSettledPenalty(member.group, member, logKey, null, rules);
       else notifyMark(member.group, userId, period.dayKey, null);
       return { log: null, period, member, rules: shown, undone: true as const };
     }
@@ -202,7 +202,7 @@ export async function submitReading(userId: string, groupId: string, input: Repo
       update: snapshot,
     });
     // Hafta kapandıktan sonra gelen çevrimdışı işlem: yazılmış cezayı düzelt
-    if (late) await fixSettledPenalty(member.group, member, logKey, log.pages, scorePages(log), { ...rules, targetPages: log.requiredPages, minPages: log.minPages });
+    if (late) await fixSettledPenalty(member.group, member, logKey, log, rules);
     else {
       if (!weekday) await propagateLinkedBooks(userId, groupId, books, rules.readUnit, true).catch(() => {});
       notifyMark(member.group, userId, period.dayKey, log);
@@ -224,12 +224,12 @@ export async function submitReading(userId: string, groupId: string, input: Repo
         // Haftalık: kefaret kalkar, hafta içi günlerde işaretlenen okumalar durur
         const back = books.map((b) => ({ ...b, pages: Object.values(marks).reduce((n, m) => n + (m.add[b.id] ?? 0), 0) }));
         const log = await db.readingLog.update({ where: { id: existing.id }, data: { pages: logPages(back), books: back, kefaret: 0, kefaretPlanId: null } });
-        if (late) await fixSettledPenalty(member.group, member, period.dayKey, log.pages, scorePages(log), rules);
+        if (late) await fixSettledPenalty(member.group, member, period.dayKey, log, rules);
         else notifyMark(member.group, userId, period.dayKey, log);
         return { log: null, period, member, rules, undone: true as const };
       }
       await db.readingLog.delete({ where: { id: existing.id } });
-      if (late) await fixSettledPenalty(member.group, member, period.dayKey, 0, 0, rules);
+      if (late) await fixSettledPenalty(member.group, member, period.dayKey, null, rules);
       return { log: null, period, member, rules, undone: true as const };
     }
     kefaret = { extra: plan.dailyExtra, planId: plan.id };
@@ -252,7 +252,7 @@ export async function submitReading(userId: string, groupId: string, input: Repo
   const unchanged = !input.bookId && !kefaret.planId && !existing?.kefaretPlanId && books.every((b, i) => b.pages === before[i]);
   if ((input.toggle && unchanged && existing) || (existing && books.every((b) => b.pages == null))) {
     await db.readingLog.delete({ where: { id: existing.id } });
-    if (late) await fixSettledPenalty(member.group, member, period.dayKey, 0, 0, rules);
+    if (late) await fixSettledPenalty(member.group, member, period.dayKey, null, rules);
     else notifyMark(member.group, userId, period.dayKey, null);
     return { log: null, period, member, rules, undone: true as const };
   }
@@ -272,7 +272,7 @@ export async function submitReading(userId: string, groupId: string, input: Repo
     update: snapshot,
   });
   // Gün kapandıktan sonra gelen çevrimdışı işlem: yazılmış cezayı yeni bildirime göre düzelt
-  if (late) await fixSettledPenalty(member.group, member, period.dayKey, log.pages, scorePages(log), { ...rules, targetPages: log.requiredPages, minPages: log.minPages });
+  if (late) await fixSettledPenalty(member.group, member, period.dayKey, log, rules);
   // Diğer gruplarda "aynı eser" olarak bağlanan kitaplar da işaretlenir (orada hedef kadar)
   else await propagateLinkedBooks(userId, groupId, books, rules.readUnit, rules.weekly).catch(() => {});
   // Gün kapandıktan sonra gelen (çevrimdışı) işlemler bildirilmez
@@ -313,14 +313,14 @@ async function fixSettledPenalty(
   group: { id: string; lastSettledDay: string | null },
   member: { userId: string; joinedAt: Date },
   dayKey: string,
-  pages: number,
-  score: number,
-  rules: Parameters<typeof penaltyFor>[0],
+  log: Parameters<typeof logPenalty>[1],
+  rules: Parameters<typeof logPenalty>[0],
 ) {
   const db = getDb();
   const pen = await db.penalty.findUnique({ where: { groupId_userId_dayKey: { groupId: group.id, userId: member.userId, dayKey } } });
   if (!pen || pen.status !== "UNPAID") return;
-  const amount = penaltyFor(rules, score);
+  // Geç gelen bildirim yazılmış cezayı artırmaz
+  const amount = Math.min(pen.amount, logPenalty(rules, log));
   if (amount <= 0) await db.penalty.delete({ where: { id: pen.id } });
-  else if (amount !== pen.amount) await db.penalty.update({ where: { id: pen.id }, data: { amount, pagesRead: pages } });
+  else if (amount !== pen.amount) await db.penalty.update({ where: { id: pen.id }, data: { amount, pagesRead: log?.pages ?? 0 } });
 }
