@@ -2,7 +2,7 @@ import "server-only";
 import type { Group, Team } from "@prisma/client";
 import { linkedGroupNames } from "./book-links";
 import { getDb } from "./db";
-import { BAB_PER_PAGE, dayChoiceOf, dayRulesFor, parseDayMarks, scorePages, weekBar, weekDayLog, categoryOf, isBabBook, kefaretStep, logPages, parseBookLogs, penaltyFor, rulesFor, splitKefaret, teamTiers, toPages, type BookLog, type ReadUnit, type Tier } from "./rules";
+import { BAB_PER_PAGE, dayChoiceOf, dayRulesFor, parseDayMarks, scorePages, weekBar, weekDayLog, categoryOf, isBabBook, kefaretStep, logPages, parseBookLogs, logPenalty, rulesFor, splitKefaret, teamTiers, toPages, type BookLog, type ReadUnit, type Tier } from "./rules";
 import { activeBadges, type BadgeTag } from "./badges";
 import { memberStreaks, streakTag } from "./history";
 import { alignKey, cardPeriodFor, isWeekCard, isWeekdayCard, shiftDayKey } from "./schedule";
@@ -103,7 +103,7 @@ function memberWeekBar(r: ReturnType<typeof rulesFor>, log: { books: unknown; pa
       if (c === "none") return { pages: null, none: true };
       return { pages: b.id ? (m.add[b.id] ?? 0) : Object.values(m.add).reduce((x, y) => x + y, 0) };
     });
-    return weekBar({ days, total: pages, target: bt / 7, min: bm / 7, closed: false, full: bt > 0 && pages >= bt, atMin: bm > 0 && pages >= bm });
+    return weekBar({ days, total: pages, target: bt / 7, min: bm / 7, closed: false, full: bt > 0 && pages >= bt });
   });
   const full = !!log && target > 0 && score >= target;
   return Array.from({ length: 7 }, (_, d) => {
@@ -162,9 +162,13 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
         const books = r.books.map((b) => ({ id: b.id, title: b.title, target: b.targetPages, min: b.minPages, pages: logged.get(b.id)?.pages ?? null, linked: linked.get(b.id), ...(isBabBook(b.title, r.readUnit) ? { bab: true } : {}) }));
         // Eser bazında kaydı olmayan eski bildirimler tek esere yazılır
         if (log && !logged.size && books.length === 1) books[0].pages = log.pages;
-        // Haftalık kartta Okumadım yalnızca bugünün eklemesini çıkarır: ceza, hafta içinde okunanlara göre
+        // Butona basılırsa yazılacak ceza. Haftalık kartta hafta içinde okunanlar durur (yalnızca bugünün eklemesi değişir)
         const todayAdd = weekCard ? parseDayMarks(own?.dayMarks)[dayKey]?.add : undefined;
-        const before = weekCard && own && !own.kefaret ? scorePages({ ...own, ...(todayAdd ? { pages: own.pages - logPages(parseBookLogs(own.books).map((b) => ({ ...b, pages: todayAdd[b.id] ?? 0 }))), books: parseBookLogs(own.books).map((b) => ({ ...b, pages: Math.max(0, (b.pages ?? 0) - (todayAdd[b.id] ?? 0)) })) } : {}) }) : 0;
+        const before = (id: string) => (weekCard && own && !own.kefaret ? Math.max(0, (books.find((b) => b.id === id)?.pages ?? 0) - (todayAdd?.[id] ?? 0)) : 0);
+        const fineAt = (pages: (b: (typeof books)[number]) => number) => {
+          const at = books.map((b) => ({ id: b.id, title: b.title, target: b.target, min: b.min, pages: pages(b), ...(b.bab ? { bab: true } : {}) }));
+          return logPenalty(r, { pages: logPages(at), requiredPages: target, minPages: min, books: at });
+        };
         card.me = {
           eligible,
           pages: log?.pages ?? null,
@@ -174,7 +178,7 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
           teamName: r.teamName,
           books,
           kefaret: log?.kefaret ?? 0,
-          fine: weekday ? { min: 0, none: 0 } : { min: penaltyFor({ ...r, targetPages: target, minPages: min }, min), none: penaltyFor({ ...r, targetPages: target, minPages: min }, before) },
+          fine: weekday ? { min: 0, none: 0 } : { min: fineAt((b) => Math.max(b.min, before(b.id))), none: fineAt((b) => before(b.id)) },
           plan:
             plan && open && !weekday && dayKey >= plan.startDay
               ? {
@@ -196,7 +200,7 @@ export async function getDayCards(group: Group & { teams: Team[] }, members: Mem
       // Günün hasılatı: bildirmeyen herkes "okumadı" sayılır (en kötü durum); okudukça düşer
       // Eser eser sınır: bir eserin fazlası diğerinin eksiğini kapatmaz
       const score = log ? scorePages(log) : 0;
-      if (eligible) projected += penaltyFor({ ...r, targetPages: target, minPages: min }, score);
+      if (eligible) projected += logPenalty(r, log);
       // Haftalık çubuk: herkesin sabit yeri var (katılış sırası), o hafta dahil olmasa da yeri boş durur
       if (weekCard) bars.set(m.userId, memberWeekBar(r, own, target, min, log ? scorePages(log) : 0, dayKey, !open));
       if (!eligible && !log) continue;

@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react";
 import { toPages, type DayCard, type DayPerson } from "./types";
 
 export type WeekBarDay = { pages: number | null; none?: boolean };
-export function weekBar(o: { days: WeekBarDay[]; total: number; target: number; min: number; closed: boolean; full: boolean; atMin?: boolean }): string {
+export function weekBar(o: { days: WeekBarDay[]; total: number; target: number; min: number; closed: boolean; full: boolean }): string {
   const n = o.days.length;
   if (o.full) return "g".repeat(n);
   const T = o.target, M = Math.min(o.min, o.target);
@@ -60,8 +60,6 @@ export function weekBar(o: { days: WeekBarDay[]; total: number; target: number; 
       if (c != null) { val[d] = up(val[d], c); V += c; changed = true; }
     }
   }
-  // Haftalık alt sınıra ulaşıldıysa (her eser kendi alt sınırında) boş gün kalmaz
-  if (o.atMin) for (let i = 0; i < n; i++) if (!none[i] && val[i] === 0) val[i] = M || T;
   return val.map((v) => (v >= T - eps && T > 0 ? "g" : v > 0 ? "o" : o.closed ? "r" : ".")).join("");
 }
 
@@ -74,7 +72,7 @@ function myWeekBar(books: { id: string; target: number; min: number; pages: numb
       const v = marks?.[b.id]?.[d];
       return v == null ? { pages: null } : v < 0 ? { pages: null, none: true } : { pages: v };
     });
-    return weekBar({ days, total: pages, target: b.target / 7, min: b.min / 7, closed: false, full: b.target > 0 && pages >= b.target, atMin: b.min > 0 && pages >= b.min });
+    return weekBar({ days, total: pages, target: b.target / 7, min: b.min / 7, closed: false, full: b.target > 0 && pages >= b.target });
   });
   return Array.from({ length: 7 }, (_, d) => {
     if (full || perBook.every((x) => x[d] === "g")) return "g";

@@ -295,7 +295,7 @@ function WeeklyInput({ card, busy, saving, onSave, storeKey }: { card: Card; bus
       </Row>
       {help && (
         <Text style={{ ...small, backgroundColor: c.muted, borderRadius: 6, padding: 6 }}>
-          {"• Hafta içinde günlük kartlarda işaretlediklerin burada toplanır.\n• Okudum tüm eserlerin haftalık hedefini, Alt sınır haftalık alt sınırını tamamlar; seçiliyken tekrar basınca kalkar.\n• − / + ile haftanın toplamını eser eser elle de girebilirsin; kendiliğinden kaydedilir.\n• Her eser kendi alt sınırına ulaşmalı; bir eserin fazlası diğerinin yerine sayılmaz."}
+          {"• Hafta içinde günlük kartlarda işaretlediklerin burada toplanır.\n• Okudum tüm eserlerin haftalık hedefini, Alt sınır haftalık alt sınırını tamamlar; seçiliyken tekrar basınca kalkar.\n• − / + ile haftanın toplamını eser eser elle de girebilirsin; kendiliğinden kaydedilir.\n• Ceza gün gün: haftanın toplamı 7 güne dağıtılır; dolan gün cezasız, alt sınırdaki gün indirimli, boş gün tam.\n• Her eser kendi alt sınırına ulaşmalı; bir eserin fazlası diğerinin yerine sayılmaz."}
         </Text>
       )}
       {me.books.map((b) => {

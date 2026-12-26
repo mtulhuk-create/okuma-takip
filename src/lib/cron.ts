@@ -3,7 +3,7 @@ import { ensureDayCard } from "./chat";
 import { getDb } from "./db";
 import { notifyEach } from "./notify";
 import { publish } from "./realtime";
-import { dayRulesFor, formatAmount, penaltyFor, rulesFor, scorePages } from "./rules";
+import { dayRulesFor, formatAmount, logPenalty, rulesFor } from "./rules";
 import { DAY, MIN, alignKey, currentPeriod, isWeekCard, isWeekdayCard, isWeekly, lastClosedPeriod, minuteToTime, openCardPeriod, periodFor, shiftDayKey, shiftPeriodKey } from "./schedule";
 import { cardLogs, DAY_ACTIONS, sendDayStart } from "./day-push";
 import { processDues } from "./dues";
@@ -49,8 +49,8 @@ async function settleDay(g: G, dayKey: string) {
     const r = rulesFor(g, m);
     const rules = log ? { ...r, targetPages: log.requiredPages, minPages: log.minPages, readUnit: log.unit } : r;
     const read = log?.pages ?? 0;
-    // Eser eser sınır: bir eserin fazlası diğerinin eksiğini kapatmaz
-    const amount = penaltyFor(rules, log ? scorePages(log) : 0);
+    // Eser eser sınır: bir eserin fazlası diğerinin eksiğini kapatmaz. Haftalıkta ceza gün gün hesaplanır
+    const amount = logPenalty(rules, log);
     if (amount > 0) rows.push({ groupId: g.id, userId: m.userId, dayKey, amount, pagesRead: read, requiredPages: rules.targetPages });
   }
   if (!rows.length) return 0;

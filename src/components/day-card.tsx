@@ -282,6 +282,7 @@ function WeeklyInput({ card, busy, saving, onSave }: { card: Card; busy: boolean
           <li>Hafta içinde günlük kartlarda işaretlediklerin burada toplanır.</li>
           <li>Okudum tüm eserlerin haftalık hedefini, Alt sınır haftalık alt sınırını tamamlar; seçiliyken tekrar basınca kalkar.</li>
           <li>− / + ile haftanın toplamını eser eser elle de girebilirsin; kendiliğinden kaydedilir.</li>
+          <li>Ceza gün gün: haftanın toplamı 7 güne dağıtılır; dolan gün cezasız, alt sınırdaki gün indirimli, boş gün tam.</li>
           <li>Her eser kendi alt sınırına ulaşmalı; bir eserin fazlası diğerinin yerine sayılmaz.</li>
         </ul>
       )}
